@@ -12,7 +12,6 @@ const repo = "https://github.com/architect9331/MaaPetit";
 const releasesUrl = `${repo}/releases`;
 const mirrorUrl = "https://mirrorchyan.com/zh/projects?rid=MaaPetit&amp;source=maapetit_website";
 const assetPattern = /^MaaPetit-v.+-win-x86_64\.zip$/;
-const validAccents = "quece|petit|starlight|sakura|terracotta|violet|twilight|crimson";
 const SEARCH_INDEX_MAX_BYTES = 118 * 1024;
 
 const escapeHtml = (value) =>
@@ -376,8 +375,6 @@ const COPY = {
     lbPrev: "上一张",
     lbNext: "下一张",
     lbClose: "关闭预览",
-    lbSoft: "护眼柔光",
-    lbSoftLabel: "切换深色模式亮图护眼柔光",
   },
   en: {
     skip: "Skip to content",
@@ -439,8 +436,6 @@ const COPY = {
     lbPrev: "Previous image",
     lbNext: "Next image",
     lbClose: "Close preview",
-    lbSoft: "Eye-care",
-    lbSoftLabel: "Toggle dark mode eye-care filter",
   },
 };
 
@@ -599,7 +594,6 @@ const overlays = (lang = "zh-CN", includeBackTop = false) => {
       <span class="lightbox__count mono" data-lb-count></span>
     </div>
     <div class="lightbox__actions">
-      <button class="util-btn util-btn--dark" type="button" data-raw-toggle data-lb-soft-btn aria-label="${c.lbSoftLabel}" aria-pressed="true" hidden><svg aria-hidden="true"><use href="#i-eye-soft"></use></svg><span data-raw-label>${c.lbSoft}</span></button>
       <button class="lb-btn" type="button" data-lb-close aria-label="${c.lbClose}"><svg aria-hidden="true"><use href="#i-close"></use></svg></button>
     </div>
   </div>
@@ -615,14 +609,14 @@ const overlays = (lang = "zh-CN", includeBackTop = false) => {
 };
 
 // 默认深色主题（仅当用户显式保存 light/dark 时覆盖），严格白名单校验防脏数据污染
-const antiFlash = `(function(){try{var d=document.documentElement,t=localStorage.getItem('maapetit-theme');if(t==='light'||t==='dark')d.dataset.theme=t;var a=localStorage.getItem('maapetit-accent');if(a&&/^(${validAccents})$/.test(a))d.dataset.accent=a;if(localStorage.getItem('maapetit-raw-shots')==='true')d.dataset.rawShots='true'}catch(e){}document.documentElement.classList.add('js')})()`;
+const antiFlash = `(function(){try{var d=document.documentElement,t=localStorage.getItem('maapetit-theme');if(t==='light'||t==='dark')d.dataset.theme=t}catch(e){}document.documentElement.classList.add('js')})()`;
 
 const fontLinks = hasWordmarkFont
   ? `<link rel="preload" href="/fonts/saira-condensed-latin-300-normal.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/fonts/fonts.css">`
   : "";
 
 const shell = (title, description, url, body, activePage = "", lang = "zh-CN", opts = {}) => `<!doctype html>
-<html lang="${lang}" data-theme="dark" data-accent="quece">
+<html lang="${lang}" data-theme="dark">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(title)}</title><meta name="description" content="${escapeHtml(description)}">

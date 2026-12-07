@@ -2,7 +2,6 @@ const root = document.documentElement;
 const isEn = root.lang === "en";
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const finePointer = matchMedia("(hover: hover) and (pointer: fine)");
-const VALID_ACCENTS = new Set(["quece", "petit", "starlight", "sakura", "terracotta", "violet", "twilight", "crimson"]);
 const ASSET_RE = /^MaaPetit-v.+-win-x86_64\.zip$/;
 const FOCUSABLE_SEL = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 // 默认深色主题（若未显式切为 light 则始终 dark）
@@ -441,42 +440,10 @@ const swapImageSoft = (img, nextSrc, nextAlt, isLightCapture, instant = false) =
   if (img.complete) done();
 };
 
-// ---- 护眼柔光开关：JS 同步控制 btn.hidden（浅色/暗图 100% hidden），aria-pressed = !isRaw
-const rawBtns = [...document.querySelectorAll("[data-raw-toggle]")];
-const tripSoftBtn = document.querySelector("[data-trip-soft-btn]");
-const lightSoftBtns = [...document.querySelectorAll("[data-light-soft-btn]")];
-const lbSoftBtn = document.querySelector("[data-lb-soft-btn]");
-let centerIsLightShot = false;
-let lbCurrentIsLight = false;
-
-const syncSoftToggleVisibility = () => {
-  const dark = isDarkTheme();
-  const softOn = root.dataset.rawShots !== "true";
-  if (tripSoftBtn) tripSoftBtn.hidden = !(dark && centerIsLightShot);
-  lightSoftBtns.forEach((b) => (b.hidden = !dark));
-  if (lbSoftBtn) lbSoftBtn.hidden = !(dark && lbCurrentIsLight);
-  rawBtns.forEach((b) => {
-    b.setAttribute("aria-pressed", String(softOn));
-    const lbl = b.querySelector("[data-raw-label]");
-    if (lbl) lbl.textContent = isEn ? (softOn ? "Eye-care" : "Original") : softOn ? "护眼柔光" : "原色模式";
-  });
-};
-rawBtns.forEach((btn) => {
-  btn.addEventListener("click", () => {
-    const nextRaw = root.dataset.rawShots !== "true";
-    if (nextRaw) root.dataset.rawShots = "true";
-    else delete root.dataset.rawShots;
-    try { localStorage.setItem("maapetit-raw-shots", String(nextRaw)); } catch {}
-    syncSoftToggleVisibility();
-    showToast(isEn ? (nextRaw ? "Original brightness" : "Eye-care enabled") : nextRaw ? "已切为原色亮度" : "已开启护眼柔光");
-  });
-});
-
 // ---- 深浅主题切换（目标值同步翻转防双击竞态）
 const themeBtns = [...document.querySelectorAll("[data-theme-toggle]")];
 const themeMeta = document.querySelector('meta[name="theme-color"]');
 let targetTheme = isDarkTheme() ? "dark" : "light";
-let overviewManualMode = null;
 let syncOverviewCard = () => {};
 
 const buildCelestialIcon = (idx, initialState) => {
@@ -525,13 +492,11 @@ const syncThemeUI = (animateIcons = false, instantImg = false) => {
     if (txt) txt.textContent = isEn ? (dark ? "Dark" : "Light") : dark ? "深色" : "浅色";
   });
   syncOverviewCard(instantImg);
-  syncSoftToggleVisibility();
 };
 
 const toggleThemeFrom = (originEl) => {
   targetTheme = targetTheme === "dark" ? "light" : "dark";
   const next = targetTheme;
-  overviewManualMode = null;
   withThemeTransition(
     originEl,
     (usingVT) => {
@@ -547,46 +512,6 @@ const toggleThemeFrom = (originEl) => {
 
 themeBtns.forEach((btn) => {
   btn.addEventListener("click", () => toggleThemeFrom(btn));
-});
-
-// ---- 8 套官方强调色实时换肤（同步联动 Dock 浮卡、下屏色盘与极光主光球）
-const accentBtns = [...document.querySelectorAll("[data-accent-pick]")];
-const accentNameEls = [...document.querySelectorAll("[data-accent-name]")];
-let targetAccent = VALID_ACCENTS.has(root.dataset.accent) ? root.dataset.accent : "quece";
-
-const syncAccentUI = (accent, animateName = false) => {
-  const active = VALID_ACCENTS.has(accent) ? accent : "quece";
-  root.dataset.accent = active;
-  let activeLabel = "";
-  accentBtns.forEach((btn) => {
-    const on = btn.dataset.accentPick === active;
-    btn.classList.toggle("is-active", on);
-    btn.setAttribute("aria-pressed", String(on));
-    if (on && btn.dataset.accentLabel) activeLabel = btn.dataset.accentLabel;
-  });
-  if (activeLabel) {
-    accentNameEls.forEach((el) => {
-      if (animateName) swapTextSoft(el, activeLabel);
-      else { clearTextSwap(el); el.textContent = activeLabel; }
-    });
-  }
-};
-syncAccentUI(targetAccent, false);
-accentBtns.forEach((btn) => {
-  btn.addEventListener("click", () => {
-    const pick = btn.dataset.accentPick;
-    if (!pick || !VALID_ACCENTS.has(pick) || pick === targetAccent) return;
-    targetAccent = pick;
-    withThemeTransition(
-      btn,
-      (usingVT) => {
-        try { localStorage.setItem("maapetit-accent", pick); } catch {}
-        syncAccentUI(pick, !usingVT);
-      },
-      { isAccentOnly: true, toDark: isDarkTheme() },
-    );
-    if (btn.dataset.accentLabel) showToast(`已切换强调色：${btn.dataset.accentLabel}`);
-  });
 });
 
 // ---- 3D 纵深星尘 Canvas（48 颗细腻光点，零蜘蛛网连线，后台与 reduced-motion 自动暂停）
@@ -828,9 +753,7 @@ let lbByKey = false;
 const renderLightbox = () => {
   const item = lbItems[lbIndex];
   if (!item || !lbImg || !lightbox) return;
-  lbCurrentIsLight = Boolean(item.light);
-  syncSoftToggleVisibility();
-  swapImageSoft(lbImg, item.src, item.alt || item.title || "", lbCurrentIsLight);
+  swapImageSoft(lbImg, item.src, item.alt || item.title || "", Boolean(item.light));
   if (lbTitle) lbTitle.textContent = item.title || (isEn ? "Screenshot" : "实机截图");
   if (lbCaption) lbCaption.textContent = item.caption || "";
   const multi = lbItems.length > 1;
@@ -917,8 +840,6 @@ const tripCountEl = document.querySelector("[data-trip-count]");
 const tripPrevBtn = document.querySelector("[data-trip-prev]");
 const tripNextBtn = document.querySelector("[data-trip-next]");
 const tripZoomBtn = document.querySelector("[data-trip-zoom]");
-const overviewWrap = document.querySelector("[data-overview-mode-wrap]");
-const overviewBtns = [...document.querySelectorAll("[data-overview-mode]")];
 
 if (tripRoot && tripRig && tripCards.length) {
   const N = tripCards.length;
@@ -938,10 +859,6 @@ if (tripRoot && tripRig && tripCards.length) {
 
   const updateCenterMeta = (animateTitle = true) => {
     const cur = tripCards[activeIdx];
-    const isOverview = cur.dataset.key === "overview";
-    const img = cur.querySelector("img");
-    centerIsLightShot = Boolean(img?.hasAttribute("data-light-capture"));
-    if (overviewWrap) overviewWrap.hidden = !isOverview;
     if (tripTitleEl && cur.dataset.title) {
       if (animateTitle) swapTextSoft(tripTitleEl, cur.dataset.title);
       else { clearTextSwap(tripTitleEl); tripTitleEl.textContent = cur.dataset.title; }
@@ -953,19 +870,13 @@ if (tripRoot && tripRig && tripCards.length) {
       d.setAttribute("aria-selected", String(on));
       d.tabIndex = on ? 0 : -1;
     });
-    syncSoftToggleVisibility();
-  };
+    };
 
   syncOverviewCard = (instant = false) => {
     if (!overviewCard || !overviewImg) return;
-    const wantDark = overviewManualMode ? overviewManualMode === "dark" : isDarkTheme();
+    const wantDark = isDarkTheme();
     const src = wantDark ? overviewCard.dataset.darkSrc : overviewCard.dataset.lightSrc;
     swapImageSoft(overviewImg, src, overviewImg.alt, !wantDark, instant);
-    overviewBtns.forEach((b) => {
-      const on = b.dataset.overviewMode === (wantDark ? "dark" : "light");
-      b.classList.toggle("is-active", on);
-      b.setAttribute("aria-pressed", String(on));
-    });
     updateCenterMeta(false);
   };
 
@@ -1015,12 +926,6 @@ if (tripRoot && tripRig && tripCards.length) {
       else if (e.key === "ArrowLeft") { e.preventDefault(); goTo(i - 1); tripDots[(i - 1 + N) % N]?.focus({ preventScroll: true }); }
       else if (e.key === "Home") { e.preventDefault(); goTo(0); tripDots[0]?.focus({ preventScroll: true }); }
       else if (e.key === "End") { e.preventDefault(); goTo(N - 1); tripDots[N - 1]?.focus({ preventScroll: true }); }
-    });
-  });
-  overviewBtns.forEach((btn) => {
-    btn.addEventListener("click", () => {
-      overviewManualMode = btn.dataset.overviewMode;
-      syncOverviewCard(false);
     });
   });
 
