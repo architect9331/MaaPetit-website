@@ -1125,6 +1125,32 @@ document.querySelectorAll("[data-copy-anchor]").forEach((anchor) => {
   });
 });
 
+document.querySelectorAll("[data-copy-code]").forEach((btn) => {
+  const label = btn.querySelector("[data-copy-label]");
+  const use = btn.querySelector("use");
+  const orig = label?.textContent || (isEn ? "Copy" : "复制");
+  let timer = 0;
+  btn.addEventListener("click", async () => {
+    if (!lastInputKey) btn.blur();
+    const code = btn.closest(".code-block")?.querySelector("pre code")?.textContent || "";
+    const ok = await copyText(code.replace(/\r?\n$/, ""));
+    clearTimeout(timer);
+    if (ok) {
+      btn.classList.add("is-copied");
+      use?.setAttribute("href", "#i-check");
+      if (label) label.textContent = isEn ? "Copied" : "已复制";
+      showToast(isEn ? "Code copied" : "已复制代码");
+    } else {
+      showToast(isEn ? "Copy failed" : "复制失败");
+    }
+    timer = window.setTimeout(() => {
+      btn.classList.remove("is-copied");
+      use?.setAttribute("href", "#i-copy");
+      if (label) label.textContent = orig;
+    }, 1800);
+  });
+});
+
 // ---- 下屏平顺滚动入场（首屏与 hashchange 立即显隐，绝不卡空白）
 const revealNodes = [...document.querySelectorAll(".reveal-3d")];
 const revealNow = (n) => n?.classList.add("is-visible");
@@ -1152,15 +1178,21 @@ if ("IntersectionObserver" in window && !reducedMotion.matches) {
   revealNodes.forEach(revealNow);
 }
 
-// ---- 手册 TOC 搜索 + / 快捷键 + 清空 + 移动端底部抽屉 + Scroll Spy
+// ---- 文档侧栏（多页导航树 + 跨文档即时搜索 + 右栏 Scroll Spy / 兼容单页 TOC 回退）
 const search = document.querySelector("[data-manual-search]");
 const searchClear = document.querySelector("[data-manual-clear]");
 const searchKbd = document.querySelector("[data-manual-kbd]");
+const searchEmpty = document.querySelector("[data-manual-empty]");
+const searchResults = document.querySelector("[data-search-results]");
+const docTree = document.querySelector("[data-doc-tree]");
 const tocLinks = [...document.querySelectorAll("[data-manual-toc] a")];
+const pageTocLinks = [...document.querySelectorAll("[data-page-toc] a, .inline-toc nav a")];
+const inlineTocEl = document.querySelector(".inline-toc");
 const tocSheet = document.querySelector("[data-toc-sheet]");
 const tocBackdrop = document.querySelector("[data-toc-backdrop]");
 const tocOpenBtn = document.querySelector("[data-toc-open]");
 const tocCloseBtn = document.querySelector("[data-toc-close]");
+const decodeHash = (l) => { try { return decodeURIComponent(l.hash.slice(1)); } catch { return l.hash.slice(1); } };
 let tocRestore = false;
 
 const setTocSheet = (open, restoreFocus = true) => {
@@ -1192,15 +1224,289 @@ tocOpenBtn?.addEventListener("click", () => setTocSheet(true));
 tocCloseBtn?.addEventListener("click", () => setTocSheet(false));
 tocBackdrop?.addEventListener("click", () => setTocSheet(false, false));
 
-if (tocLinks.length) {
-  const decodeHash = (l) => { try { return decodeURIComponent(l.hash.slice(1)); } catch { return l.hash.slice(1); } };
-  const headings = tocLinks.map((l) => document.getElementById(decodeHash(l))).filter(Boolean);
+const bindScrollSpy = (links) => {
+  if (!links.length) return [];
+  const seen = new Set();
+  const headings = [];
+  for (const link of links) {
+    const id = decodeHash(link);
+    if (!id || seen.has(id)) continue;
+    const el = document.getElementById(id);
+    if (el) {
+      seen.add(id);
+      headings.push(el);
+    }
+  }
+  const setCur = (id) => links.forEach((l) => l.classList.toggle("is-current", decodeHash(l) === id));
+  if (headings[0]) setCur(headings[0].id);
+  if ("IntersectionObserver" in window && headings.length) {
+    const spy = new IntersectionObserver((entries) => {
+      for (const e of entries) if (e.isIntersecting) setCur(e.target.id);
+    }, { rootMargin: "-14% 0px -74% 0px" });
+    headings.forEach((h) => spy.observe(h));
+  }
+  return headings;
+};
+
+// 多页导航树分组折叠持久化（当前激活页所在的祖先分组始终自动展开）
+if (docTree) {
+  const STORAGE_KEY = "maapetit-doc-collapsed";
+  const readCollapsed = () => {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+      return new Set(Array.isArray(parsed) ? parsed.filter((x) => typeof x === "string") : []);
+    } catch {
+      return new Set();
+    }
+  };
+  const writeCollapsed = (set) => {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify([...set])); } catch {}
+  };
+  const collapsed = readCollapsed();
+  const applyToggle = (btn, isCollapsed) => {
+    const targetId = btn.getAttribute("aria-controls");
+    const list = targetId ? document.getElementById(targetId) : null;
+    btn.setAttribute("aria-expanded", String(!isCollapsed));
+    if (list) list.hidden = isCollapsed;
+  };
+  docTree.querySelectorAll("[data-group-toggle]").forEach((btn) => {
+    const key = btn.dataset.groupToggle;
+    if (!key) return;
+    const holder = btn.closest("[data-group-active='true'], [data-branch-active='true']");
+    const forceOpen = Boolean(holder && (holder.dataset.docGroup === key || holder.dataset.docBranch === key));
+    applyToggle(btn, !forceOpen && collapsed.has(key));
+    btn.addEventListener("click", () => {
+      const nextCollapsed = btn.getAttribute("aria-expanded") === "true";
+      applyToggle(btn, nextCollapsed);
+      if (nextCollapsed) collapsed.add(key);
+      else collapsed.delete(key);
+      writeCollapsed(collapsed);
+    });
+  });
+  docTree.querySelectorAll("a").forEach((a) => a.addEventListener("click", () => setTocSheet(false, false)));
+}
+
+// 右栏与移动端折叠本页目录 Scroll Spy
+if (pageTocLinks.length) {
+  bindScrollSpy(pageTocLinks);
+  inlineTocEl?.querySelectorAll("a").forEach((a) => {
+    a.addEventListener("click", () => { inlineTocEl.open = false; });
+  });
+}
+
+// 多页跨文档异步搜索（首次聚焦或输入时懒加载 search-{zh|en}.json）
+const searchIndexUrl = search?.dataset.searchIndex || "";
+if (search && searchIndexUrl && searchResults) {
+  let indexData = null;
+  let indexPromise = null;
+  let activeHit = -1;
+  let hitNodes = [];
+
+  const ensureIndex = () => {
+    if (indexData) return Promise.resolve(indexData);
+    if (!indexPromise) {
+      indexPromise = fetch(searchIndexUrl)
+        .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`HTTP ${res.status}`))))
+        .then((rows) => {
+          indexData = Array.isArray(rows) ? rows : [];
+          return indexData;
+        })
+        .catch(() => {
+          indexPromise = null;
+          return null;
+        });
+    }
+    return indexPromise;
+  };
+
+  const appendHighlighted = (parent, text, terms) => {
+    if (!text) return;
+    const escaped = terms.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).filter(Boolean);
+    if (!escaped.length) { parent.textContent = text; return; }
+    const re = new RegExp(`(${escaped.join("|")})`, "gi");
+    const parts = text.split(re);
+    for (let i = 0; i < parts.length; i += 1) {
+      if (!parts[i]) continue;
+      if (i % 2 === 1) {
+        const mark = document.createElement("mark");
+        mark.textContent = parts[i];
+        parent.append(mark);
+      } else {
+        parent.append(document.createTextNode(parts[i]));
+      }
+    }
+  };
+
+  const buildSnippet = (excerpt, terms) => {
+    if (!excerpt) return "";
+    const low = excerpt.toLowerCase();
+    let pos = -1;
+    for (const term of terms) {
+      const idx = low.indexOf(term);
+      if (idx !== -1 && (pos === -1 || idx < pos)) pos = idx;
+    }
+    if (pos === -1) return excerpt.length > 76 ? `${excerpt.slice(0, 76)}...` : excerpt;
+    const start = Math.max(0, pos - 22);
+    const end = Math.min(excerpt.length, pos + 58);
+    return `${start > 0 ? "..." : ""}${excerpt.slice(start, end)}${end < excerpt.length ? "..." : ""}`;
+  };
+
+  const setActiveHit = (idx) => {
+    if (!hitNodes.length) { activeHit = -1; return; }
+    activeHit = (idx + hitNodes.length) % hitNodes.length;
+    hitNodes.forEach((node, i) => {
+      const on = i === activeHit;
+      node.classList.toggle("is-active", on);
+      node.setAttribute("aria-selected", String(on));
+      if (on) node.scrollIntoView({ block: "nearest" });
+    });
+  };
+
+  const renderCrossDocResults = async () => {
+    const raw = search.value.trim();
+    if (searchClear) searchClear.hidden = !raw;
+    if (searchKbd) searchKbd.hidden = Boolean(raw);
+    if (!raw) {
+      searchResults.hidden = true;
+      searchResults.replaceChildren();
+      hitNodes = [];
+      activeHit = -1;
+      if (searchEmpty) searchEmpty.hidden = true;
+      if (docTree) docTree.hidden = false;
+      return;
+    }
+    if (docTree) docTree.hidden = true;
+    const rows = await ensureIndex();
+    if (search.value.trim() !== raw) return;
+    if (!rows) {
+      searchResults.hidden = true;
+      if (searchEmpty) {
+        searchEmpty.textContent = isEn ? "Failed to load search index." : "搜索索引加载失败，请稍后重试。";
+        searchEmpty.hidden = false;
+      }
+      return;
+    }
+    const terms = raw.toLowerCase().split(/\s+/).filter(Boolean);
+    const scored = [];
+    for (const row of rows) {
+      const titleLow = (row.title || "").toLowerCase();
+      const secLow = (row.section || "").toLowerCase();
+      const excerptLow = (row.excerpt || "").toLowerCase();
+      const headings = Array.isArray(row.headings) ? row.headings : [];
+      const headingsLow = headings.map((h) => (h.text || "").toLowerCase()).join(" ");
+      const haystack = `${titleLow} ${secLow} ${headingsLow} ${excerptLow}`;
+      if (!terms.every((t) => haystack.includes(t))) continue;
+
+      let score = 0;
+      const fullQuery = raw.toLowerCase();
+      if (titleLow === fullQuery) score += 120;
+      else if (titleLow.startsWith(fullQuery)) score += 90;
+      else if (titleLow.includes(fullQuery)) score += 65;
+
+      let matchedHeading = null;
+      for (const h of headings) {
+        const hl = (h.text || "").toLowerCase();
+        if (terms.every((t) => hl.includes(t))) {
+          matchedHeading = h;
+          score += hl === fullQuery ? 80 : 48;
+          break;
+        }
+        if (!matchedHeading && terms.some((t) => hl.includes(t))) {
+          matchedHeading = h;
+          score += 24;
+        }
+      }
+      for (const t of terms) {
+        if (titleLow.includes(t)) score += 26;
+        if (secLow.includes(t)) score += 10;
+        if (excerptLow.includes(t)) score += 8;
+      }
+      scored.push({ row, score, matchedHeading });
+    }
+    scored.sort((a, b) => b.score - a.score);
+    const top = scored.slice(0, 14);
+
+    searchResults.replaceChildren();
+    hitNodes = [];
+    activeHit = -1;
+    if (!top.length) {
+      searchResults.hidden = true;
+      if (searchEmpty) {
+        searchEmpty.textContent = isEn ? "No matching docs found." : "没有找到相关内容。";
+        searchEmpty.hidden = false;
+      }
+      return;
+    }
+    if (searchEmpty) searchEmpty.hidden = true;
+    const frag = document.createDocumentFragment();
+    for (const { row, matchedHeading } of top) {
+      const link = document.createElement("a");
+      link.className = "doc-search-hit";
+      link.setAttribute("role", "option");
+      link.setAttribute("aria-selected", "false");
+      const safeUrl = typeof row.url === "string" && row.url.startsWith("/") && !row.url.startsWith("//") ? row.url : "/docs/";
+      link.href = matchedHeading?.id ? `${safeUrl}#${encodeURIComponent(matchedHeading.id)}` : safeUrl;
+
+      const topRow = document.createElement("span");
+      topRow.className = "doc-search-hit__top";
+      const titleEl = document.createElement("span");
+      titleEl.className = "doc-search-hit__title";
+      appendHighlighted(titleEl, row.title || "", terms);
+      topRow.append(titleEl);
+      if (row.section) {
+        const secEl = document.createElement("span");
+        secEl.className = "doc-search-hit__sec";
+        secEl.textContent = row.section;
+        topRow.append(secEl);
+      }
+      link.append(topRow);
+
+      if (matchedHeading?.text) {
+        const subEl = document.createElement("span");
+        subEl.className = "doc-search-hit__sub";
+        appendHighlighted(subEl, `# ${matchedHeading.text}`, terms);
+        link.append(subEl);
+      }
+      const snippet = buildSnippet(row.excerpt || "", terms);
+      if (snippet) {
+        const snipEl = document.createElement("span");
+        snipEl.className = "doc-search-hit__snippet";
+        appendHighlighted(snipEl, snippet, terms);
+        link.append(snipEl);
+      }
+      link.addEventListener("click", () => setTocSheet(false, false));
+      frag.append(link);
+      hitNodes.push(link);
+    }
+    searchResults.append(frag);
+    searchResults.hidden = false;
+    setActiveHit(0);
+  };
+
+  search.addEventListener("focus", () => { ensureIndex(); }, { once: true });
+  search.addEventListener("input", renderCrossDocResults);
+  search.addEventListener("keydown", (e) => {
+    if (searchResults.hidden || !hitNodes.length) return;
+    if (e.key === "ArrowDown") { e.preventDefault(); setActiveHit(activeHit + 1); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); setActiveHit(activeHit - 1); }
+    else if (e.key === "Enter") {
+      const target = hitNodes[activeHit >= 0 ? activeHit : 0];
+      if (target) { e.preventDefault(); target.click(); }
+    }
+  });
+  searchClear?.addEventListener("click", () => {
+    search.value = "";
+    renderCrossDocResults();
+    search.focus();
+  });
+} else if (tocLinks.length) {
+  // 单页兜底模式：沿用原页内章节全文过滤与 Scroll Spy
+  const headings = bindScrollSpy(tocLinks);
   const sectionText = headings.map((h, i) => {
     let t = h.textContent || "";
     for (let n = h.nextElementSibling; n && n !== headings[i + 1]; n = n.nextElementSibling) t += ` ${n.textContent || ""}`;
     return t.toLowerCase();
   });
-  const empty = document.querySelector("[data-manual-empty]");
   const filterToc = () => {
     const q = (search?.value || "").trim().toLowerCase();
     if (searchClear) searchClear.hidden = !q;
@@ -1211,19 +1517,11 @@ if (tocLinks.length) {
       l.hidden = !m;
       if (m) shown += 1;
     });
-    if (empty) empty.hidden = shown > 0;
+    if (searchEmpty) searchEmpty.hidden = shown > 0;
   };
   search?.addEventListener("input", filterToc);
   searchClear?.addEventListener("click", () => { if (search) { search.value = ""; filterToc(); search.focus(); } });
   tocLinks.forEach((l) => l.addEventListener("click", () => setTocSheet(false, false)));
-  const setCur = (id) => tocLinks.forEach((l) => l.classList.toggle("is-current", decodeHash(l) === id));
-  if (headings[0]) setCur(headings[0].id);
-  if ("IntersectionObserver" in window) {
-    const spy = new IntersectionObserver((entries) => {
-      for (const e of entries) if (e.isIntersecting) setCur(e.target.id);
-    }, { rootMargin: "-14% 0px -74% 0px" });
-    headings.forEach((h) => spy.observe(h));
-  }
 }
 
 // ---- 全局快捷键（模态焦点陷阱 / Esc / 灯箱翻页 / 首页三联屏方向键 / `/` 搜索）
@@ -1244,11 +1542,12 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     if (activePopKey) closeAllPopovers(true);
     else if (drawerOpen) setDrawer(false);
-    else if (tocOpen) setTocSheet(false);
-    else if (search && document.activeElement === search) {
-      if (search.value) { search.value = ""; search.dispatchEvent(new Event("input")); }
-      else search.blur();
+    else if (search && document.activeElement === search && search.value) {
+      search.value = "";
+      search.dispatchEvent(new Event("input"));
     }
+    else if (tocOpen) setTocSheet(false);
+    else if (search && document.activeElement === search) search.blur();
     return;
   }
   if (tripRoot && !activePopKey && !drawerOpen && scrollYCache < window.innerHeight * 0.6 && !/^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(document.activeElement?.tagName || "")) {
