@@ -96,11 +96,6 @@
         <button type="button" class="trip-dot" role="tab" aria-selected="false" tabindex="-1" data-trip-go="9" aria-label="自动钓鱼" title="自动钓鱼"></button>
       </div>
       <div class="trip-bar__tools">
-        <div class="seg seg--xs" data-overview-mode-wrap role="group" aria-label="主界面实机主题">
-          <button type="button" class="seg__btn" data-overview-mode="light" aria-pressed="false">浅</button>
-          <button type="button" class="seg__btn is-active" data-overview-mode="dark" aria-pressed="true">深</button>
-        </div>
-        <button class="util-btn" type="button" data-raw-toggle data-trip-soft-btn aria-label="切换深色模式亮图护眼柔光" aria-pressed="true" hidden><svg aria-hidden="true"><use href="#i-eye-soft"></use></svg><span data-raw-label>护眼柔光</span></button>
         <button class="util-btn util-btn--icon" type="button" data-trip-zoom aria-label="全屏放大查看当前截图" title="全屏放大"><svg aria-hidden="true"><use href="#i-expand"></use></svg></button>
       </div>
     </div>
@@ -134,7 +129,7 @@
       </button>
     </div>
 
-    <!-- 底部高通透毛玻璃 5 键操作坞（Dock）+ 锚点弹出浮卡 -->
+    <!-- 底部高通透毛玻璃 4 键操作坞（Dock）+ 锚点弹出浮卡 -->
     <nav class="dock blur-in" style="--bi:4" aria-label="快捷入口">
       <div class="dock__item">
         <a class="dock-btn dock-btn--highlight" href="/docs/manual/"><svg aria-hidden="true"><use href="#i-book"></use></svg><span>使用文档</span></a>
@@ -157,27 +152,6 @@
             <span class="pop-row__act"><svg aria-hidden="true"><use href="#i-copy"></use></svg><span data-copy-label>复制</span></span>
           </button>
           <a class="pop-link" href="https://qqbot.maanikki.cn/dev-verify" target="_blank" rel="noopener noreferrer"><span>开发群 GitHub 验证入口</span><svg aria-hidden="true"><use href="#i-arrow-up-right"></use></svg></a>
-        </div>
-      </div>
-
-      <div class="dock__item">
-        <button type="button" class="dock-btn" data-pop-trigger="accent" aria-expanded="false" aria-controls="pop-accent"><svg aria-hidden="true"><use href="#i-palette"></use></svg><span>主题色</span></button>
-        <div class="popover popover--accent" id="pop-accent" role="dialog" aria-label="选择官网强调色" data-popover="accent" hidden>
-          <div class="popover__head-row">
-            <p class="popover__head">8 套官方强调色</p>
-            <span class="popover__val" data-accent-name>鹊可羽蓝</span>
-          </div>
-          <div class="swatches" role="group" aria-label="切换强调色">
-            <button type="button" class="swatch is-active" data-accent-pick="quece" data-accent-label="鹊可羽蓝" style="--sw:#15669c;--sw-d:#6ec0ff" aria-label="鹊可羽蓝" aria-pressed="true" title="鹊可羽蓝"><span class="swatch__dot"><svg aria-hidden="true"><use href="#i-check"></use></svg></span></button>
-            <button type="button" class="swatch" data-accent-pick="petit" data-accent-label="星布谷地" style="--sw:#1f6f46;--sw-d:#6fd39e" aria-label="星布谷地" aria-pressed="false" title="星布谷地"><span class="swatch__dot"><svg aria-hidden="true"><use href="#i-check"></use></svg></span></button>
-            <button type="button" class="swatch" data-accent-pick="starlight" data-accent-label="络米星金" style="--sw:#825209;--sw-d:#f0c45c" aria-label="络米星金" aria-pressed="false" title="络米星金"><span class="swatch__dot"><svg aria-hidden="true"><use href="#i-check"></use></svg></span></button>
-            <button type="button" class="swatch" data-accent-pick="sakura" data-accent-label="绯樱粉霞" style="--sw:#a8325d;--sw-d:#f58eb2" aria-label="绯樱粉霞" aria-pressed="false" title="绯樱粉霞"><span class="swatch__dot"><svg aria-hidden="true"><use href="#i-check"></use></svg></span></button>
-            <button type="button" class="swatch" data-accent-pick="terracotta" data-accent-label="飞件暖橙" style="--sw:#a83f1d;--sw-d:#f49574" aria-label="飞件暖橙" aria-pressed="false" title="飞件暖橙"><span class="swatch__dot"><svg aria-hidden="true"><use href="#i-check"></use></svg></span></button>
-            <button type="button" class="swatch" data-accent-pick="violet" data-accent-label="紫藤梦境" style="--sw:#5d3db3;--sw-d:#b197fc" aria-label="紫藤梦境" aria-pressed="false" title="紫藤梦境"><span class="swatch__dot"><svg aria-hidden="true"><use href="#i-check"></use></svg></span></button>
-            <button type="button" class="swatch" data-accent-pick="twilight" data-accent-label="星夜靛蓝" style="--sw:#2f4ca3;--sw-d:#8ea8f8" aria-label="星夜靛蓝" aria-pressed="false" title="星夜靛蓝"><span class="swatch__dot"><svg aria-hidden="true"><use href="#i-check"></use></svg></span></button>
-            <button type="button" class="swatch" data-accent-pick="crimson" data-accent-label="莓果绯红" style="--sw:#a32838;--sw-d:#f4828f" aria-label="莓果绯红" aria-pressed="false" title="莓果绯红"><span class="swatch__dot"><svg aria-hidden="true"><use href="#i-check"></use></svg></span></button>
-          </div>
-          <button type="button" class="pop-link" data-zoom-src="/assets/settings-appearance.png" data-zoom-title="外观设置 · 多语言与 8 套主题" data-zoom-caption="客户端内同时支持自定义强调色与背景图片。" data-zoom-light="true"><span>查看外观设置截图</span><svg aria-hidden="true"><use href="#i-arrow-up-right"></use></svg></button>
         </div>
       </div>
 
@@ -255,7 +229,6 @@
         <div class="panel-foot">
           <span>点击截图可全屏查看</span>
           <div class="panel-foot__tools">
-            <button class="util-btn" type="button" data-raw-toggle data-light-soft-btn aria-label="切换深色模式亮图护眼柔光" aria-pressed="true" hidden><svg aria-hidden="true"><use href="#i-eye-soft"></use></svg><span data-raw-label>护眼柔光</span></button>
             <button class="util-btn util-btn--icon" type="button" data-zoom-src="/assets/fishing-coastal.png" data-zoom-title="海岸巡逻自动钓鱼" data-zoom-caption="选好鱼影策略与自动吃食物，站在海边或街市桥边即可开钓。" data-zoom-light="true" aria-label="放大查看自动钓鱼界面"><svg aria-hidden="true"><use href="#i-expand"></use></svg></button>
           </div>
         </div>
@@ -385,23 +358,8 @@
       <article class="swiss-cell">
         <svg class="swiss-cell__icon" aria-hidden="true"><use href="#i-palette"></use></svg>
         <h3>双语与 8 套主题</h3>
-        <p>中英双语、浅 / 深模式与 Mirror酱 / GitHub 增量更新。点选色盘同步联动极光主光球：</p>
-        <div class="accent-bar">
-          <div class="swatches" role="group" aria-label="切换强调色">
-            <button type="button" class="swatch is-active" data-accent-pick="quece" data-accent-label="鹊可羽蓝" style="--sw:#15669c;--sw-d:#6ec0ff" aria-label="鹊可羽蓝" aria-pressed="true" title="鹊可羽蓝"><span class="swatch__dot"><svg aria-hidden="true"><use href="#i-check"></use></svg></span></button>
-            <button type="button" class="swatch" data-accent-pick="petit" data-accent-label="星布谷地" style="--sw:#1f6f46;--sw-d:#6fd39e" aria-label="星布谷地" aria-pressed="false" title="星布谷地"><span class="swatch__dot"><svg aria-hidden="true"><use href="#i-check"></use></svg></span></button>
-            <button type="button" class="swatch" data-accent-pick="starlight" data-accent-label="络米星金" style="--sw:#825209;--sw-d:#f0c45c" aria-label="络米星金" aria-pressed="false" title="络米星金"><span class="swatch__dot"><svg aria-hidden="true"><use href="#i-check"></use></svg></span></button>
-            <button type="button" class="swatch" data-accent-pick="sakura" data-accent-label="绯樱粉霞" style="--sw:#a8325d;--sw-d:#f58eb2" aria-label="绯樱粉霞" aria-pressed="false" title="绯樱粉霞"><span class="swatch__dot"><svg aria-hidden="true"><use href="#i-check"></use></svg></span></button>
-            <button type="button" class="swatch" data-accent-pick="terracotta" data-accent-label="飞件暖橙" style="--sw:#a83f1d;--sw-d:#f49574" aria-label="飞件暖橙" aria-pressed="false" title="飞件暖橙"><span class="swatch__dot"><svg aria-hidden="true"><use href="#i-check"></use></svg></span></button>
-            <button type="button" class="swatch" data-accent-pick="violet" data-accent-label="紫藤梦境" style="--sw:#5d3db3;--sw-d:#b197fc" aria-label="紫藤梦境" aria-pressed="false" title="紫藤梦境"><span class="swatch__dot"><svg aria-hidden="true"><use href="#i-check"></use></svg></span></button>
-            <button type="button" class="swatch" data-accent-pick="twilight" data-accent-label="星夜靛蓝" style="--sw:#2f4ca3;--sw-d:#8ea8f8" aria-label="星夜靛蓝" aria-pressed="false" title="星夜靛蓝"><span class="swatch__dot"><svg aria-hidden="true"><use href="#i-check"></use></svg></span></button>
-            <button type="button" class="swatch" data-accent-pick="crimson" data-accent-label="莓果绯红" style="--sw:#a32838;--sw-d:#f4828f" aria-label="莓果绯红" aria-pressed="false" title="莓果绯红"><span class="swatch__dot"><svg aria-hidden="true"><use href="#i-check"></use></svg></span></button>
-          </div>
-          <div class="accent-bar__meta">
-            <span data-accent-name>鹊可羽蓝</span>
-            <button type="button" class="inline-trigger" data-zoom-src="/assets/settings-appearance.png" data-zoom-title="外观设置 · 多语言与 8 套主题" data-zoom-caption="客户端内同时支持自定义强调色与背景图片。" data-zoom-light="true"><span>查看外观截图</span><svg aria-hidden="true"><use href="#i-arrow-up-right"></use></svg></button>
-          </div>
-        </div>
+        <p>客户端内置中英双语、浅 / 深模式与 8 套官方强调色，支持自定义强调色、背景图片与 Mirror酱 / GitHub 增量更新。</p>
+        <button type="button" class="inline-trigger swiss-cell__action" data-zoom-src="/assets/settings-appearance.png" data-zoom-title="外观设置 · 多语言与 8 套主题" data-zoom-caption="客户端内同时支持自定义强调色与背景图片。" data-zoom-light="true"><span>查看外观截图</span><svg aria-hidden="true"><use href="#i-arrow-up-right"></use></svg></button>
       </article>
     </div>
   </section>
