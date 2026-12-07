@@ -68,41 +68,322 @@ const copyText = async (text) => {
   }
 };
 
-// ---- View Transition 圆心扩散切换（不支持时挂载 240ms .theme-transitioning 回退）
+// ---- 主题切换动效（从触发点向外扩散的径向过渡 + 窄环带光效 Canvas，百分比裁切兼容 HiDPI）
 let fallbackTimer = 0;
+let activeVT = null;
+let activeOverlayCleanup = null;
+let vtSeq = 0;
+let redrawStarsNow = () => {};
+
+const THEME_FX_DURATION = 700;
+const ACCENT_FX_DURATION = 460;
+
+const easeInOutQuad = (t) => (t < 0.5 ? 2 * t * t : 1 - ((-2 * t + 2) ** 2) / 2);
+
+const VT_CLASSES = ["vt-snap", "vt-pending-c"];
+
+const getOriginPoint = (originEl) => {
+  const rect = originEl?.getBoundingClientRect?.();
+  const hasRect = rect && (rect.width > 0 || rect.height > 0);
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const x = hasRect ? rect.left + rect.width / 2 : vw - 48;
+  const y = hasRect ? rect.top + rect.height / 2 : 36;
+  const maxR = Math.hypot(Math.max(x, vw - x), Math.max(y, vh - y));
+  return { x, y, vw, vh, maxR };
+};
+
+const readSnapshotBox = () => {
+  const g = getComputedStyle(root, "::view-transition-group(root)");
+  const w = parseFloat(g.width);
+  const h = parseFloat(g.height);
+  return {
+    w: Number.isFinite(w) && w > 0 ? w : window.innerWidth,
+    h: Number.isFinite(h) && h > 0 ? h : window.innerHeight,
+  };
+};
+
+const readAnimProgress = (anim, t0, duration, now) => {
+  try {
+    const p = anim?.effect?.getComputedTiming?.().progress;
+    if (typeof p === "number" && Number.isFinite(p)) return Math.min(1, Math.max(0, p));
+  } catch {}
+  const ct = typeof anim?.currentTime === "number" ? anim.currentTime : now - t0;
+  return Math.min(1, Math.max(0, ct / Math.max(1, duration)));
+};
+
+const clearVtRootState = () => {
+  root.classList.remove(...VT_CLASSES);
+  root.style.removeProperty("--vt-x");
+  root.style.removeProperty("--vt-y");
+};
+
+const abortRunningTransition = () => {
+  if (activeOverlayCleanup) {
+    const fn = activeOverlayCleanup;
+    activeOverlayCleanup = null;
+    try { fn(); } catch {}
+  }
+  if (activeVT) {
+    const vt = activeVT;
+    activeVT = null;
+    try { vt.skipTransition(); } catch {}
+  }
+  clearVtRootState();
+  document.querySelectorAll(".vt-fx-canvas").forEach((n) => n.remove());
+};
+
+const pulseOriginBtn = (originEl) => {
+  if (!originEl?.classList?.contains("glass-circle")) return;
+  originEl.classList.remove("is-pulsing");
+  void originEl.offsetWidth;
+  originEl.classList.add("is-pulsing");
+  window.setTimeout(() => originEl.classList.remove("is-pulsing"), 520);
+};
+
+const readCssVar = (name, fallback) =>
+  (getComputedStyle(root).getPropertyValue(name) || "").trim() || fallback;
+
+const snapMutate = (mutate, usingVT) => {
+  root.classList.add("vt-snap");
+  mutate(usingVT);
+  redrawStarsNow();
+  void root.offsetHeight;
+};
+
+// ---- 边缘粒子与画布工具
+const drawFourPointStar = (ctx, cx, cy, size) => {
+  const inner = size * 0.28;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - size);
+  ctx.quadraticCurveTo(cx + inner * 0.4, cy - inner * 0.4, cx + size, cy);
+  ctx.quadraticCurveTo(cx + inner * 0.4, cy + inner * 0.4, cx, cy + size);
+  ctx.quadraticCurveTo(cx - inner * 0.4, cy + inner * 0.4, cx - size, cy);
+  ctx.quadraticCurveTo(cx - inner * 0.4, cy - inner * 0.4, cx, cy - size);
+  ctx.closePath();
+  ctx.fill();
+};
+
+const createSeededParticles = (count) =>
+  Array.from({ length: count }, (_, i) => {
+    const s1 = Math.sin(i * 127.1 + 3.1) * 43758.5453;
+    const s2 = Math.sin(i * 269.5 + 7.7) * 43758.5453;
+    const s3 = Math.sin(i * 419.2 + 1.9) * 43758.5453;
+    const r1 = s1 - Math.floor(s1);
+    const r2 = s2 - Math.floor(s2);
+    const r3 = s3 - Math.floor(s3);
+    const isOuter = i % 2 === 0;
+    return {
+      angle: (i / count) * Math.PI * 2 + (r1 - 0.5) * 0.08,
+      drift: (r2 - 0.5) * 0.24,
+      offset: (isOuter ? 1 : -1) * (3 + r3 * 18),
+      size: r1 > 0.8 ? 2.4 + r2 * 2.2 : 0.85 + r2 * 1.25,
+      star: r1 > 0.8,
+      phase: r3 * Math.PI * 2,
+      isOuter,
+      weight: 0.45 + r2 * 0.55,
+    };
+  });
+
+const FX_C_PARTICLES = createSeededParticles(124);
+
+const mountFxCanvas = (w, h) => {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const canvas = document.createElement("canvas");
+  canvas.className = "vt-fx-canvas";
+  canvas.setAttribute("aria-hidden", "true");
+  canvas.style.width = `${w}px`;
+  canvas.style.height = `${h}px`;
+  canvas.width = Math.round(w * dpr);
+  canvas.height = Math.round(h * dpr);
+  const ctx = canvas.getContext("2d", { alpha: true });
+  ctx?.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx?.clearRect(0, 0, w, h);
+  return { canvas, ctx, dpr };
+};
+
+// ---- 从点击处向外扩散的径向过渡（百分比 circle() + 同源窄环带 Canvas）
+const runThemeFxRadial = (originEl, mutate, { toDark, duration, seq, onDone }) => {
+  const { x, y, vw, vh } = getOriginPoint(originEl);
+  const oldAccent = readCssVar("--accent", toDark ? "#15669c" : "#6ec0ff");
+  const oldInk = toDark ? "#475569" : "#dbeafe";
+  let newAccent = oldAccent;
+
+  let canvasW = vw;
+  let canvasH = vh;
+  const { canvas, ctx, dpr } = mountFxCanvas(canvasW, canvasH);
+
+  let rafId = 0;
+  let stopped = false;
+  let clipAnim = null;
+  const stopCanvas = () => {
+    stopped = true;
+    if (rafId) cancelAnimationFrame(rafId);
+    rafId = 0;
+    try { clipAnim?.cancel(); } catch {}
+    clipAnim = null;
+    canvas.remove();
+  };
+  activeOverlayCleanup = stopCanvas;
+
+  const paintRing = (radius, fade, t) => {
+    if (!ctx) return;
+    ctx.clearRect(0, 0, canvasW, canvasH);
+    if (radius < 1.5 || fade <= 0.005) return;
+
+    const bandW = 24;
+    const innerR = Math.max(0.5, radius - bandW);
+    const outerR = radius + bandW;
+    const g = ctx.createRadialGradient(x, y, innerR, x, y, outerR);
+    g.addColorStop(0, "transparent");
+    g.addColorStop(0.38, toDark ? "rgba(110,192,255,0.12)" : "rgba(253,230,138,0.18)");
+    g.addColorStop(0.5, toDark ? "rgba(224,242,254,0.58)" : "rgba(255,250,235,0.72)");
+    g.addColorStop(0.62, toDark ? "rgba(177,151,252,0.13)" : "rgba(110,192,255,0.15)");
+    g.addColorStop(1, "transparent");
+    ctx.globalAlpha = fade * 0.88;
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, outerR, 0, Math.PI * 2);
+    if (innerR > 1) ctx.arc(x, y, innerR, 0, Math.PI * 2, true);
+    ctx.fill("evenodd");
+
+    ctx.globalAlpha = fade * 0.88;
+    ctx.strokeStyle = newAccent;
+    ctx.lineWidth = 1.35;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.stroke();
+
+    const densityScale = Math.min(1, radius / 180);
+    const innerColor = toDark ? newAccent : "#ffffff";
+    const outerColor = toDark ? oldAccent : oldInk;
+    for (let i = 0; i < FX_C_PARTICLES.length; i++) {
+      const p = FX_C_PARTICLES[i];
+      if (i / FX_C_PARTICLES.length > 0.22 + densityScale * 0.78) continue;
+      const a = p.angle + p.drift * t;
+      const pr = radius + p.offset * (0.65 + 0.35 * densityScale);
+      if (pr <= 2) continue;
+      const px = x + Math.cos(a) * pr;
+      const py = y + Math.sin(a) * pr;
+      if (px < -16 || py < -16 || px > canvasW + 16 || py > canvasH + 16) continue;
+      const twinkle = 0.55 + 0.45 * Math.sin(t * Math.PI * 3.5 + p.phase);
+      ctx.globalAlpha = fade * p.weight * twinkle * (p.star ? 0.92 : 0.7);
+      ctx.fillStyle = p.isOuter ? outerColor : innerColor;
+      if (p.star) {
+        drawFourPointStar(ctx, px, py, p.size);
+      } else {
+        ctx.beginPath();
+        ctx.arc(px, py, p.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.globalAlpha = 1;
+  };
+
+  try {
+    root.style.setProperty("--vt-x", `${((x / vw) * 100).toFixed(3)}%`);
+    root.style.setProperty("--vt-y", `${((y / vh) * 100).toFixed(3)}%`);
+    const vt = document.startViewTransition(() => {
+      if (seq !== vtSeq || stopped) return;
+      root.classList.add("vt-pending-c");
+      snapMutate(mutate, true);
+      newAccent = readCssVar("--accent", toDark ? "#6ec0ff" : "#15669c");
+      document.body.append(canvas);
+    });
+    activeVT = vt;
+
+    vt.ready
+      .then(() => {
+        if (seq !== vtSeq || stopped) return;
+        const box = readSnapshotBox();
+        if (Math.abs(box.w - canvasW) > 0.5 || Math.abs(box.h - canvasH) > 0.5) {
+          canvasW = box.w;
+          canvasH = box.h;
+          canvas.style.width = `${canvasW}px`;
+          canvas.style.height = `${canvasH}px`;
+          canvas.width = Math.round(canvasW * dpr);
+          canvas.height = Math.round(canvasH * dpr);
+          ctx?.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+        const maxR = Math.hypot(Math.max(x, canvasW - x), Math.max(y, canvasH - y)) + 2;
+        const diagNorm = Math.hypot(canvasW, canvasH) / Math.SQRT2;
+        const xPct = ((x / canvasW) * 100).toFixed(3);
+        const yPct = ((y / canvasH) * 100).toFixed(3);
+        const STEPS = 60;
+        const frames = Array.from({ length: STEPS + 1 }, (_, i) => {
+          const r = maxR * easeInOutQuad(i / STEPS);
+          const rPct = ((r / diagNorm) * 100).toFixed(3);
+          return { clipPath: `circle(${rPct}% at ${xPct}% ${yPct}%)` };
+        });
+        clipAnim = root.animate(frames, {
+          duration,
+          easing: "linear",
+          fill: "both",
+          pseudoElement: "::view-transition-new(root)",
+        });
+        const t0 = performance.now();
+        const renderAt = (t) => {
+          const r = maxR * easeInOutQuad(t);
+          const fadeIn = Math.min(1, t / 0.08);
+          const fadeOut = t < 0.84 ? 1 : Math.max(0, (1 - t) / 0.16);
+          paintRing(r, fadeIn * fadeOut, t);
+        };
+        renderAt(0);
+        const tick = (now) => {
+          if (stopped || seq !== vtSeq) return;
+          const t = readAnimProgress(clipAnim, t0, duration, now);
+          renderAt(t);
+          if (t < 1) rafId = requestAnimationFrame(tick);
+        };
+        rafId = requestAnimationFrame(tick);
+      })
+      .catch(() => {});
+
+    vt.finished.finally(() => {
+      if (seq !== vtSeq) return;
+      stopCanvas();
+      activeOverlayCleanup = null;
+      activeVT = null;
+      clearVtRootState();
+      onDone?.(true);
+    });
+  } catch {
+    stopCanvas();
+    clearVtRootState();
+    runFallback(() => mutate(false));
+    onDone?.(false);
+  }
+};
+
 const runFallback = (mutate) => {
   root.classList.add("theme-transitioning");
   mutate();
   clearTimeout(fallbackTimer);
   fallbackTimer = window.setTimeout(() => root.classList.remove("theme-transitioning"), 240);
 };
-const withCircleTransition = (originEl, mutate, duration = 400, onDone) => {
-  if (reducedMotion.matches || typeof document.startViewTransition !== "function") {
-    if (reducedMotion.matches) mutate(false);
-    else runFallback(() => mutate(false));
+
+const withThemeTransition = (originEl, mutate, opts = {}) => {
+  const { isAccentOnly = false, toDark = isDarkTheme(), onDone } = opts;
+  const duration = isAccentOnly ? ACCENT_FX_DURATION : THEME_FX_DURATION;
+
+  if (reducedMotion.matches) {
+    abortRunningTransition();
+    mutate(false);
     onDone?.(false);
     return;
   }
-  const rect = originEl?.getBoundingClientRect?.();
-  const hasRect = rect && (rect.width > 0 || rect.height > 0);
-  const x = hasRect ? rect.left + rect.width / 2 : window.innerWidth / 2;
-  const y = hasRect ? rect.top + rect.height / 2 : window.innerHeight / 2;
-  const maxR = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
-  try {
-    const vt = document.startViewTransition(() => mutate(true));
-    vt.ready
-      .then(() => {
-        root.animate(
-          { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${maxR}px at ${x}px ${y}px)`] },
-          { duration, easing: "cubic-bezier(0.23, 1, 0.32, 1)", pseudoElement: "::view-transition-new(root)" },
-        );
-      })
-      .catch(() => {});
-    vt.finished.finally(() => onDone?.(true));
-  } catch {
+
+  abortRunningTransition();
+  const seq = ++vtSeq;
+
+  if (typeof document.startViewTransition !== "function") {
     runFallback(() => mutate(false));
     onDone?.(false);
+    return;
   }
+
+  pulseOriginBtn(originEl);
+  runThemeFxRadial(originEl, mutate, { toDark, duration, seq, onDone });
 };
 
 // ---- WeakMap 防竞态柔和文本切换
@@ -198,6 +479,26 @@ let targetTheme = isDarkTheme() ? "dark" : "light";
 let overviewManualMode = null;
 let syncOverviewCard = () => {};
 
+const buildCelestialIcon = (idx, initialState) => {
+  const maskId = `cel-mask-${idx}`;
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("class", "celestial-ico");
+  svg.dataset.state = initialState;
+  svg.innerHTML = `<defs><mask id="${maskId}"><rect x="0" y="0" width="24" height="24" fill="#fff"/><circle class="celestial-ico__cut" cx="12" cy="12" r="6.2" fill="#000"/></mask></defs><circle class="celestial-ico__core" cx="12" cy="12" r="7.4" mask="url(#${maskId})"/><g class="celestial-ico__rays"><line x1="12" y1="2.4" x2="12" y2="4.6"/><line x1="12" y1="19.4" x2="12" y2="21.6"/><line x1="2.4" y1="12" x2="4.6" y2="12"/><line x1="19.4" y1="12" x2="21.6" y2="12"/><line x1="5.2" y1="5.2" x2="6.8" y2="6.8"/><line x1="17.2" y1="17.2" x2="18.8" y2="18.8"/><line x1="5.2" y1="18.8" x2="6.8" y2="17.2"/><line x1="17.2" y1="6.8" x2="18.8" y2="5.2"/></g>`;
+  return svg;
+};
+
+// 将主题按钮图标升级为几何形变日月 SVG（保留 16x16 尺寸与语义）
+themeBtns.forEach((btn, idx) => {
+  const oldSvg = btn.querySelector("svg");
+  if (!oldSvg) return;
+  const state = isDarkTheme() ? "sun" : "moon";
+  oldSvg.replaceWith(buildCelestialIcon(idx, state));
+});
+
 const triggerIconSwap = (svg) => {
   if (!svg || reducedMotion.matches) return;
   svg.classList.remove("is-swapping");
@@ -208,17 +509,17 @@ const triggerIconSwap = (svg) => {
 
 const syncThemeUI = (animateIcons = false, instantImg = false) => {
   const dark = isDarkTheme();
+  const nextState = dark ? "sun" : "moon";
   themeMeta?.setAttribute("content", dark ? "#0b0c10" : "#f4f5f8");
   themeBtns.forEach((btn) => {
     btn.setAttribute("aria-pressed", String(dark));
     if (btn.classList.contains("glass-circle")) {
       btn.setAttribute("aria-label", isEn ? (dark ? "Switch to light mode" : "Switch to dark mode") : dark ? "切换浅色模式" : "切换深色模式");
     }
-    const use = btn.querySelector("use");
-    const icon = dark ? "#i-sun" : "#i-moon";
-    if (use && use.getAttribute("href") !== icon) {
-      use.setAttribute("href", icon);
-      if (animateIcons) triggerIconSwap(btn.querySelector("svg"));
+    const cel = btn.querySelector(".celestial-ico");
+    if (cel && cel.dataset.state !== nextState) {
+      cel.dataset.state = nextState;
+      if (animateIcons) triggerIconSwap(cel);
     }
     const txt = btn.querySelector("[data-theme-text]");
     if (txt) txt.textContent = isEn ? (dark ? "Dark" : "Light") : dark ? "深色" : "浅色";
@@ -227,22 +528,25 @@ const syncThemeUI = (animateIcons = false, instantImg = false) => {
   syncSoftToggleVisibility();
 };
 
+const toggleThemeFrom = (originEl) => {
+  targetTheme = targetTheme === "dark" ? "light" : "dark";
+  const next = targetTheme;
+  overviewManualMode = null;
+  withThemeTransition(
+    originEl,
+    (usingVT) => {
+      root.dataset.theme = next;
+      try { localStorage.setItem("maapetit-theme", next); } catch {}
+      syncThemeUI(!usingVT, usingVT);
+    },
+    {
+      toDark: next === "dark",
+    },
+  );
+};
+
 themeBtns.forEach((btn) => {
-  btn.addEventListener("click", () => {
-    targetTheme = targetTheme === "dark" ? "light" : "dark";
-    const next = targetTheme;
-    overviewManualMode = null;
-    withCircleTransition(
-      btn,
-      (usingVT) => {
-        root.dataset.theme = next;
-        try { localStorage.setItem("maapetit-theme", next); } catch {}
-        syncThemeUI(!usingVT, usingVT);
-      },
-      400,
-      (usingVT) => { if (usingVT) themeBtns.forEach((b) => triggerIconSwap(b.querySelector("svg"))); },
-    );
-  });
+  btn.addEventListener("click", () => toggleThemeFrom(btn));
 });
 
 // ---- 8 套官方强调色实时换肤（同步联动 Dock 浮卡、下屏色盘与极光主光球）
@@ -273,13 +577,13 @@ accentBtns.forEach((btn) => {
     const pick = btn.dataset.accentPick;
     if (!pick || !VALID_ACCENTS.has(pick) || pick === targetAccent) return;
     targetAccent = pick;
-    withCircleTransition(
+    withThemeTransition(
       btn,
       (usingVT) => {
         try { localStorage.setItem("maapetit-accent", pick); } catch {}
         syncAccentUI(pick, !usingVT);
       },
-      400,
+      { isAccentOnly: true, toDark: isDarkTheme() },
     );
     if (btn.dataset.accentLabel) showToast(`已切换强调色：${btn.dataset.accentLabel}`);
   });
@@ -302,6 +606,7 @@ if (starCanvas && !reducedMotion.matches) {
     }));
     let w = 0, h = 0, dpr = 1;
     let mx = 0, my = 0, smx = 0, smy = 0;
+    let starBoost = 0, starDir = 1, lastTs = 0;
     let raf = 0;
     const resize = () => {
       dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -319,22 +624,21 @@ if (starCanvas && !reducedMotion.matches) {
         my = (e.clientY / (h || 1) - 0.5) * 2;
       }, { passive: true });
     }
-    const draw = () => {
-      raf = 0;
-      if (document.hidden || reducedMotion.matches) return;
-      smx += (mx - smx) * 0.04;
-      smy += (my - smy) * 0.04;
+    const renderStars = (step) => {
       ctx.clearRect(0, 0, w, h);
       const dark = isDarkTheme();
       const hw = w * 0.5, hh = h * 0.5;
+      const mult = 1 + starBoost;
       for (const s of stars) {
-        s.z -= s.vz;
-        s.x += s.vx;
-        s.y += s.vy;
-        if (s.z <= 0.14 || Math.abs(s.x) > 1.35 || Math.abs(s.y) > 1.35) {
-          s.z = 1;
-          s.x = (Math.random() - 0.5) * 1.9;
-          s.y = (Math.random() - 0.5) * 1.9;
+        if (step) {
+          s.z -= s.vz * mult;
+          s.x += s.vx * (1 + starBoost * 0.5) + starBoost * -0.00055 * starDir;
+          s.y += s.vy * (1 + starBoost * 0.5) + starBoost * 0.00022 * starDir;
+          if (s.z <= 0.14 || Math.abs(s.x) > 1.35 || Math.abs(s.y) > 1.35) {
+            s.z = 1;
+            s.x = (Math.random() - 0.5) * 1.9;
+            s.y = (Math.random() - 0.5) * 1.9;
+          }
         }
         const inv = 1 / s.z;
         const px = hw + s.x * hw * 0.72 * inv - smx * 16 * inv;
@@ -350,6 +654,18 @@ if (starCanvas && !reducedMotion.matches) {
         ctx.arc(px, py, r, 0, Math.PI * 2);
         ctx.fill();
       }
+    };
+    redrawStarsNow = () => renderStars(false);
+    const draw = (ts = performance.now()) => {
+      raf = 0;
+      if (document.hidden || reducedMotion.matches) return;
+      const dt = lastTs ? Math.min((ts - lastTs) / 1000, 1 / 20) : 1 / 60;
+      lastTs = ts;
+      smx += (mx - smx) * (1 - Math.exp(-3.2 * dt));
+      smy += (my - smy) * (1 - Math.exp(-3.2 * dt));
+      if (starBoost > 0.01) starBoost *= Math.exp(-3.8 * dt);
+      else starBoost = 0;
+      renderStars(true);
       raf = requestAnimationFrame(draw);
     };
     const startStars = () => { if (!raf && !document.hidden && !reducedMotion.matches) raf = requestAnimationFrame(draw); };
@@ -610,10 +926,14 @@ if (tripRoot && tripRig && tripCards.length) {
   const overviewImg = overviewCard?.querySelector("img");
   let activeIdx = 0;
 
-  // 预加载主界面浅/深双图，保证 View Transition 圆心扩散时即刻清晰无闪烁
+  // 预加载并预解码主界面浅/深双图，保证 View Transition 切边扫过时即刻清晰无空帧
   if (overviewCard) {
-    new Image().src = overviewCard.dataset.lightSrc;
-    new Image().src = overviewCard.dataset.darkSrc;
+    [overviewCard.dataset.lightSrc, overviewCard.dataset.darkSrc].forEach((src) => {
+      if (!src) return;
+      const im = new Image();
+      im.src = src;
+      im.decode?.().catch(() => {});
+    });
   }
 
   const updateCenterMeta = (animateTitle = true) => {
