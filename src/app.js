@@ -68,42 +68,19 @@ const copyText = async (text) => {
   }
 };
 
-// ---- 主题切换动效（a / b / c）
+// ---- 主题切换动效（从触发点向外扩散的径向过渡 + 窄环带光效 Canvas，百分比裁切兼容 HiDPI）
 let fallbackTimer = 0;
 let activeVT = null;
 let activeOverlayCleanup = null;
 let vtSeq = 0;
 let redrawStarsNow = () => {};
-let boostStars = () => {};
 
-const FX_B_HOLD_MS = 500;
-const FX_VARIANTS = {
-  a: { code: "A", name: isEn ? "Option A" : "方案 A", short: "A", duration: 720 },
-  b: { code: "B", name: isEn ? "Option B" : "方案 B", short: "B", duration: 1120 },
-  c: { code: "C", name: isEn ? "Option C" : "方案 C", short: "C", duration: 700 },
-};
-
-const urlParams = new URLSearchParams(window.location.search);
-const VALID_FX = new Set(Object.keys(FX_VARIANTS));
-let activeFxMode = (() => {
-  const q = (urlParams.get("fx") || "").toLowerCase();
-  if (q && VALID_FX.has(q)) return q;
-  try {
-    const saved = localStorage.getItem("maapetit-theme-fx");
-    if (saved && VALID_FX.has(saved)) return saved;
-  } catch {}
-  return "a";
-})();
-let fxSpeedScale = (() => {
-  const q = Number(urlParams.get("speed"));
-  return q > 0.1 && q <= 2 ? q : 1;
-})();
+const THEME_FX_DURATION = 700;
+const ACCENT_FX_DURATION = 460;
 
 const easeInOutQuad = (t) => (t < 0.5 ? 2 * t * t : 1 - ((-2 * t + 2) ** 2) / 2);
-const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - ((-2 * t + 2) ** 3) / 2);
-const POWER4_IN_OUT = "cubic-bezier(0.76, 0, 0.24, 1)";
 
-const VT_CLASSES = ["vt-snap", "vt-pending-a", "vt-pending-c"];
+const VT_CLASSES = ["vt-snap", "vt-pending-c"];
 
 const getOriginPoint = (originEl) => {
   const rect = originEl?.getBoundingClientRect?.();
@@ -153,7 +130,7 @@ const abortRunningTransition = () => {
     try { vt.skipTransition(); } catch {}
   }
   clearVtRootState();
-  document.querySelectorAll(".vt-fx-canvas, .theme-fx-b").forEach((n) => n.remove());
+  document.querySelectorAll(".vt-fx-canvas").forEach((n) => n.remove());
 };
 
 const pulseOriginBtn = (originEl) => {
@@ -174,7 +151,7 @@ const snapMutate = (mutate, usingVT) => {
   void root.offsetHeight;
 };
 
-// ---- 方案 A / C 共用：边缘粒子与画布工具
+// ---- 边缘粒子与画布工具
 const drawFourPointStar = (ctx, cx, cy, size) => {
   const inner = size * 0.28;
   ctx.beginPath();
@@ -187,20 +164,19 @@ const drawFourPointStar = (ctx, cx, cy, size) => {
   ctx.fill();
 };
 
-const createSeededParticles = (count, isLine = false) =>
+const createSeededParticles = (count) =>
   Array.from({ length: count }, (_, i) => {
-    const s1 = Math.sin(i * 127.1 + (isLine ? 9.4 : 3.1)) * 43758.5453;
-    const s2 = Math.sin(i * 269.5 + (isLine ? 2.3 : 7.7)) * 43758.5453;
-    const s3 = Math.sin(i * 419.2 + (isLine ? 5.8 : 1.9)) * 43758.5453;
+    const s1 = Math.sin(i * 127.1 + 3.1) * 43758.5453;
+    const s2 = Math.sin(i * 269.5 + 7.7) * 43758.5453;
+    const s3 = Math.sin(i * 419.2 + 1.9) * 43758.5453;
     const r1 = s1 - Math.floor(s1);
     const r2 = s2 - Math.floor(s2);
     const r3 = s3 - Math.floor(s3);
     const isOuter = i % 2 === 0;
     return {
-      pos: (i + r1 * 0.7) / count,
       angle: (i / count) * Math.PI * 2 + (r1 - 0.5) * 0.08,
-      drift: (r2 - 0.5) * (isLine ? 0.06 : 0.24),
-      offset: (isOuter ? 1 : -1) * (isLine ? 11 + r3 * 24 : 3 + r3 * 18),
+      drift: (r2 - 0.5) * 0.24,
+      offset: (isOuter ? 1 : -1) * (3 + r3 * 18),
       size: r1 > 0.8 ? 2.4 + r2 * 2.2 : 0.85 + r2 * 1.25,
       star: r1 > 0.8,
       phase: r3 * Math.PI * 2,
@@ -209,8 +185,7 @@ const createSeededParticles = (count, isLine = false) =>
     };
   });
 
-const FX_A_PARTICLES = createSeededParticles(84, true);
-const FX_C_PARTICLES = createSeededParticles(124, false);
+const FX_C_PARTICLES = createSeededParticles(124);
 
 const mountFxCanvas = (w, h) => {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -227,294 +202,8 @@ const mountFxCanvas = (w, h) => {
   return { canvas, ctx, dpr };
 };
 
-// ---- 方案 A：斜切分屏过渡（始终右→左推进，保持 / 倾角 xTop - xBot = +skew，百分比凸四边形 + 同源窄光带）
-const runThemeFxA = (mutate, { toDark, duration, seq, onDone }) => {
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
-  const oldAccent = readCssVar("--accent", toDark ? "#15669c" : "#6ec0ff");
-  const oldInk = toDark ? "#64748b" : "#e0f2fe";
-  let newAccent = oldAccent;
-
-  let canvasW = vw;
-  let canvasH = vh;
-  const { canvas, ctx, dpr } = mountFxCanvas(canvasW, canvasH);
-
-  let rafId = 0;
-  let stopped = false;
-  let clipAnim = null;
-  const stopCanvas = () => {
-    stopped = true;
-    if (rafId) cancelAnimationFrame(rafId);
-    rafId = 0;
-    try { clipAnim?.cancel(); } catch {}
-    clipAnim = null;
-    canvas.remove();
-  };
-  activeOverlayCleanup = stopCanvas;
-
-  const paintEdge = (xTop, xBot, fade, t) => {
-    if (!ctx) return;
-    ctx.clearRect(0, 0, canvasW, canvasH);
-    if (fade <= 0.005) return;
-
-    const dx = xBot - xTop;
-    const dy = canvasH;
-    const len = Math.hypot(dx, dy) || 1;
-    const tx = dx / len;
-    const ty = dy / len;
-    const nx = ty;
-    const ny = -tx;
-    const bandW = 36;
-    const halfH = len * 0.5 + 48;
-    const mx = (xTop + xBot) * 0.5;
-    const my = canvasH * 0.5;
-
-    // 变换到与裁切边严格共线的正交局部坐标系，避免端点未外推斜率偏差与暗线锯齿摩尔纹
-    ctx.save();
-    ctx.transform(nx, ny, tx, ty, mx, my);
-    const g = ctx.createLinearGradient(-bandW, 0, bandW, 0);
-    if (toDark) {
-      g.addColorStop(0, "rgba(177,151,252,0)");
-      g.addColorStop(0.3, "rgba(177,151,252,0.14)");
-      g.addColorStop(0.45, "rgba(196,228,255,0.44)");
-      g.addColorStop(0.5, "rgba(240,249,255,0.92)");
-      g.addColorStop(0.55, "rgba(110,192,255,0.46)");
-      g.addColorStop(0.7, "rgba(110,192,255,0.16)");
-      g.addColorStop(1, "rgba(110,192,255,0)");
-    } else {
-      g.addColorStop(0, "rgba(110,192,255,0)");
-      g.addColorStop(0.3, "rgba(110,192,255,0.15)");
-      g.addColorStop(0.45, "rgba(224,242,254,0.48)");
-      g.addColorStop(0.5, "rgba(255,253,246,0.96)");
-      g.addColorStop(0.55, "rgba(253,230,138,0.40)");
-      g.addColorStop(0.7, "rgba(253,230,138,0.14)");
-      g.addColorStop(1, "rgba(253,230,138,0)");
-    }
-    ctx.globalAlpha = fade * 0.94;
-    ctx.fillStyle = g;
-    ctx.fillRect(-bandW, -halfH, bandW * 2, halfH * 2);
-
-    ctx.globalAlpha = fade * 0.68;
-    ctx.fillStyle = toDark ? "rgba(224,242,254,0.95)" : "rgba(255,254,250,0.98)";
-    ctx.fillRect(-0.85, -halfH, 1.7, halfH * 2);
-    ctx.restore();
-
-    const newTint = toDark ? newAccent : "#ffffff";
-    const oldTint = toDark ? oldAccent : oldInk;
-    for (let i = 0; i < FX_A_PARTICLES.length; i++) {
-      const p = FX_A_PARTICLES[i];
-      const u = (p.pos + p.drift * t + 1) % 1;
-      const bx = xTop + dx * u;
-      const by = dy * u;
-      // 始终右→左推进：外侧（旧主题）在左侧 -nx，内侧（新主题）在右侧 +nx，与中心光丝保持净空
-      const px = bx - nx * p.offset;
-      const py = by - ny * p.offset;
-      if (px < -16 || px > canvasW + 16 || py < -16 || py > canvasH + 16) continue;
-      const twinkle = 0.55 + 0.45 * Math.sin(t * Math.PI * 3.5 + p.phase);
-      ctx.globalAlpha = fade * p.weight * twinkle * (p.star ? 0.78 : 0.54);
-      ctx.fillStyle = p.isOuter ? oldTint : newTint;
-      if (p.star) {
-        drawFourPointStar(ctx, px, py, p.size);
-      } else {
-        ctx.beginPath();
-        ctx.arc(px, py, p.size, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-    ctx.globalAlpha = 1;
-  };
-
-  try {
-    const vt = document.startViewTransition(() => {
-      if (seq !== vtSeq || stopped) return;
-      root.classList.add("vt-pending-a");
-      snapMutate(mutate, true);
-      newAccent = readCssVar("--accent", toDark ? "#6ec0ff" : "#15669c");
-      document.body.append(canvas);
-    });
-    activeVT = vt;
-
-    vt.ready
-      .then(() => {
-        if (seq !== vtSeq || stopped) return;
-        const box = readSnapshotBox();
-        if (Math.abs(box.w - canvasW) > 0.5 || Math.abs(box.h - canvasH) > 0.5) {
-          canvasW = box.w;
-          canvasH = box.h;
-          canvas.style.width = `${canvasW}px`;
-          canvas.style.height = `${canvasH}px`;
-          canvas.width = Math.round(canvasW * dpr);
-          canvas.height = Math.round(canvasH * dpr);
-          ctx?.setTransform(dpr, 0, 0, dpr, 0, 0);
-        }
-        const skew = Math.min(canvasW * 0.125, 170);
-        const span = canvasW + skew;
-        const STEPS = 60;
-        const getLine = (e) => {
-          const lead = span * e;
-          return { xTop: canvasW + skew - lead, xBot: canvasW - lead };
-        };
-        const frames = Array.from({ length: STEPS + 1 }, (_, i) => {
-          const { xTop, xBot } = getLine(easeInOutCubic(i / STEPS));
-          const xt = ((xTop / canvasW) * 100).toFixed(3);
-          const xb = ((xBot / canvasW) * 100).toFixed(3);
-          return { clipPath: `polygon(${xt}% 0%, 130% 0%, 130% 100%, ${xb}% 100%)` };
-        });
-        clipAnim = root.animate(frames, {
-          duration,
-          easing: "linear",
-          fill: "both",
-          pseudoElement: "::view-transition-new(root)",
-        });
-        const t0 = performance.now();
-        const renderAt = (t) => {
-          const { xTop, xBot } = getLine(easeInOutCubic(t));
-          const fadeIn = Math.min(1, t / 0.08);
-          const fadeOut = t < 0.86 ? 1 : Math.max(0, (1 - t) / 0.14);
-          paintEdge(xTop, xBot, fadeIn * fadeOut, t);
-        };
-        renderAt(0);
-        const tick = (now) => {
-          if (stopped || seq !== vtSeq) return;
-          const t = readAnimProgress(clipAnim, t0, duration, now);
-          renderAt(t);
-          if (t < 1) rafId = requestAnimationFrame(tick);
-        };
-        rafId = requestAnimationFrame(tick);
-      })
-      .catch(() => {});
-
-    vt.finished.finally(() => {
-      if (seq !== vtSeq) return;
-      stopCanvas();
-      activeOverlayCleanup = null;
-      activeVT = null;
-      clearVtRootState();
-      onDone?.(true, "a");
-    });
-  } catch {
-    stopCanvas();
-    clearVtRootState();
-    runFallback(() => mutate(false));
-    onDone?.(false, "a");
-  }
-};
-
-// ---- 方案 B：全覆盖横向过渡层（遮盖 → 停留展示 Logo 并切色 → 移出）
-const getBrandLogoSrc = () =>
-  document.querySelector(".brand img")?.currentSrc ||
-  document.querySelector(".brand img")?.getAttribute("src") ||
-  "/assets/icon.png";
-
-const runThemeFxB = (mutate, { isAccentOnly, toDark, seq, onDone }) => {
-  const fromLeft = !toDark;
-  const sign = fromLeft ? 1 : -1;
-  const coverMs = Math.round((isAccentOnly ? 200 : 280) / fxSpeedScale);
-  const holdMs = Math.round((isAccentOnly ? 160 : FX_B_HOLD_MS) / fxSpeedScale);
-  const revealMs = Math.round((isAccentOnly ? 240 : 340) / fxSpeedScale);
-  const bailoutMs = coverMs + holdMs + revealMs + 1800;
-
-  const layer = document.createElement("div");
-  layer.className = `theme-fx-b ${fromLeft ? "theme-fx-b--from-left" : "theme-fx-b--from-right"} ${toDark ? "theme-fx-b--to-dark" : "theme-fx-b--to-light"}`;
-  layer.setAttribute("aria-hidden", "true");
-  layer.style.setProperty("--fx-b-accent", readCssVar("--accent", toDark ? "#6ec0ff" : "#15669c"));
-
-  const lockup = document.createElement("div");
-  lockup.className = "theme-fx-b__lockup";
-  if (!isAccentOnly) {
-    const label = toDark ? "DARK MODE" : "LIGHT MODE";
-    lockup.innerHTML = `
-      <div class="theme-fx-b__row">
-        <img class="theme-fx-b__logo" src="${getBrandLogoSrc()}" alt="" width="58" height="58" decoding="sync">
-        <span class="theme-fx-b__brand">MaaPetit</span>
-      </div>
-      <div class="theme-fx-b__sub"><i class="theme-fx-b__rule"></i><span>${label}</span><i class="theme-fx-b__rule"></i></div>
-    `;
-    layer.append(lockup);
-  }
-  document.body.append(layer);
-
-  let covered = false;
-  let finished = false;
-  let holdTimer = 0;
-  let bailTimer = 0;
-  const anims = [];
-
-  const applyCover = () => {
-    if (covered) return;
-    covered = true;
-    snapMutate(mutate, false);
-    layer.style.setProperty("--fx-b-accent", readCssVar("--accent", toDark ? "#6ec0ff" : "#15669c"));
-    boostStars(toDark ? -1 : 1);
-  };
-
-  const cleanup = () => {
-    if (finished) return;
-    finished = true;
-    clearTimeout(holdTimer);
-    clearTimeout(bailTimer);
-    anims.forEach((a) => { try { a.cancel(); } catch {} });
-    applyCover();
-    root.classList.remove("vt-snap");
-    layer.remove();
-    if (seq === vtSeq) activeOverlayCleanup = null;
-  };
-  activeOverlayCleanup = cleanup;
-
-  bailTimer = window.setTimeout(() => {
-    cleanup();
-    if (seq === vtSeq) onDone?.(false, "b");
-  }, bailoutMs);
-
-  const aCover = layer.animate(
-    [{ transform: "translate3d(0%, 0, 0)" }, { transform: `translate3d(${sign * 100}%, 0, 0)` }],
-    { duration: coverMs, easing: POWER4_IN_OUT, fill: "forwards" },
-  );
-  anims.push(aCover);
-
-  if (!isAccentOnly) {
-    const fadeOutTail = Math.round(revealMs * 0.35);
-    const logoDur = Math.max(120, coverMs + holdMs + fadeOutTail);
-    const inEnd = Math.min(0.45, Math.max(0.05, (coverMs * 0.72) / logoDur));
-    const outStart = Math.min(0.96, Math.max(inEnd + 0.02, (coverMs + holdMs) / logoDur));
-    anims.push(
-      lockup.animate(
-        [
-          { opacity: 0, transform: `translate3d(${-sign * 14}px, 0, 0) scale(0.96)`, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
-          { opacity: 1, transform: "translate3d(0, 0, 0) scale(1)", offset: inEnd, easing: "linear" },
-          { opacity: 1, transform: "translate3d(0, 0, 0) scale(1)", offset: outStart, easing: "cubic-bezier(0.4, 0, 1, 1)" },
-          { opacity: 0, transform: `translate3d(${sign * 14}px, 0, 0) scale(0.98)` },
-        ],
-        { duration: logoDur, easing: "linear", fill: "forwards" },
-      ),
-    );
-  }
-
-  aCover.finished
-    .then(() => {
-      if (finished || seq !== vtSeq) return;
-      applyCover();
-      holdTimer = window.setTimeout(() => {
-        if (finished || seq !== vtSeq) return;
-        root.classList.remove("vt-snap");
-        const aReveal = layer.animate(
-          [{ transform: `translate3d(${sign * 100}%, 0, 0)` }, { transform: `translate3d(${sign * 200}%, 0, 0)` }],
-          { duration: revealMs, easing: POWER4_IN_OUT, fill: "forwards" },
-        );
-        anims.push(aReveal);
-        aReveal.finished
-          .then(() => {
-            cleanup();
-            if (seq === vtSeq) onDone?.(false, "b");
-          })
-          .catch(() => {});
-      }, holdMs);
-    })
-    .catch(() => {});
-};
-
-// ---- 方案 C：始终从点击处向外扩散的径向过渡（百分比 circle() + 同源窄环带 Canvas）
-const runThemeFxC = (originEl, mutate, { toDark, duration, seq, onDone }) => {
+// ---- 从点击处向外扩散的径向过渡（百分比 circle() + 同源窄环带 Canvas）
+const runThemeFxRadial = (originEl, mutate, { toDark, duration, seq, onDone }) => {
   const { x, y, vw, vh } = getOriginPoint(originEl);
   const oldAccent = readCssVar("--accent", toDark ? "#15669c" : "#6ec0ff");
   const oldInk = toDark ? "#475569" : "#dbeafe";
@@ -656,13 +345,13 @@ const runThemeFxC = (originEl, mutate, { toDark, duration, seq, onDone }) => {
       activeOverlayCleanup = null;
       activeVT = null;
       clearVtRootState();
-      onDone?.(true, "c");
+      onDone?.(true);
     });
   } catch {
     stopCanvas();
     clearVtRootState();
     runFallback(() => mutate(false));
-    onDone?.(false, "c");
+    onDone?.(false);
   }
 };
 
@@ -675,39 +364,26 @@ const runFallback = (mutate) => {
 
 const withThemeTransition = (originEl, mutate, opts = {}) => {
   const { isAccentOnly = false, toDark = isDarkTheme(), onDone } = opts;
-  const mode = FX_VARIANTS[activeFxMode] ? activeFxMode : "a";
-  const spec = FX_VARIANTS[mode];
-  const baseDur = isAccentOnly ? Math.min(spec.duration, 460) : spec.duration;
-  const duration = Math.round(baseDur / fxSpeedScale);
+  const duration = isAccentOnly ? ACCENT_FX_DURATION : THEME_FX_DURATION;
 
   if (reducedMotion.matches) {
     abortRunningTransition();
     mutate(false);
-    onDone?.(false, mode);
+    onDone?.(false);
     return;
   }
 
   abortRunningTransition();
   const seq = ++vtSeq;
 
-  if (mode === "b") {
-    pulseOriginBtn(originEl);
-    runThemeFxB(mutate, { isAccentOnly, toDark, seq, onDone });
-    return;
-  }
-
   if (typeof document.startViewTransition !== "function") {
     runFallback(() => mutate(false));
-    onDone?.(false, mode);
+    onDone?.(false);
     return;
   }
 
   pulseOriginBtn(originEl);
-  if (mode === "c") {
-    runThemeFxC(originEl, mutate, { isAccentOnly, toDark, duration, seq, onDone });
-    return;
-  }
-  runThemeFxA(mutate, { toDark, duration, seq, onDone });
+  runThemeFxRadial(originEl, mutate, { toDark, duration, seq, onDone });
 };
 
 // ---- WeakMap 防竞态柔和文本切换
@@ -980,7 +656,6 @@ if (starCanvas && !reducedMotion.matches) {
       }
     };
     redrawStarsNow = () => renderStars(false);
-    boostStars = (dir = 1) => { starDir = dir; starBoost = 6.5; };
     const draw = (ts = performance.now()) => {
       raf = 0;
       if (document.hidden || reducedMotion.matches) return;
@@ -2205,94 +1880,3 @@ document.addEventListener("keydown", (e) => {
     window.setTimeout(() => search.focus(), 40);
   }
 });
-
-
-// ---- 底部居中主题动效切换条（a / b / c）
-(() => {
-  if (urlParams.get("lab") === "0") return;
-  const order = ["a", "b", "c"];
-
-  const getPrimaryThemeBtn = () =>
-    themeBtns.find((b) => {
-      const r = b.getBoundingClientRect();
-      return r.width > 0 && r.height > 0 && r.top >= -10 && r.right <= window.innerWidth + 10;
-    }) || themeBtns[0] || null;
-
-  const panel = document.createElement("aside");
-  panel.className = "theme-lab";
-  panel.dataset.themeLab = "";
-  panel.setAttribute("aria-label", isEn ? "Theme transition options" : "主题切换动效选项");
-  panel.innerHTML = `
-    <div class="theme-lab__group" role="tablist" aria-label="${isEn ? "Transition options" : "切换方案"}">
-      ${order
-        .map((id) => {
-          const v = FX_VARIANTS[id];
-          return `<button type="button" role="tab" class="theme-lab__tab" data-lab-mode="${id}" title="${v.name}"><span class="theme-lab__full">${v.name}</span><span class="theme-lab__short">${v.short}</span></button>`;
-        })
-        .join("")}
-      <span class="theme-lab__sep" aria-hidden="true"></span>
-      <button type="button" class="theme-lab__mini" data-lab-speed title="${isEn ? "Toggle 1× / 0.4× speed" : "切换 1× / 0.4× 播放速度"}">1×</button>
-      <button type="button" class="theme-lab__go" data-lab-trigger title="${isEn ? "Toggle theme (T)" : "触发深浅色切换 (T)"}"><span>${isEn ? "Toggle" : "切换"}</span><kbd>T</kbd></button>
-    </div>
-    <button type="button" class="theme-lab__mini" data-lab-collapse aria-expanded="true" title="${isEn ? "Collapse / Expand" : "收起 / 展开"}">×</button>
-  `;
-  document.body.append(panel);
-
-  const tabEls = [...panel.querySelectorAll("[data-lab-mode]")];
-  const speedBtn = panel.querySelector("[data-lab-speed]");
-  const collapseBtn = panel.querySelector("[data-lab-collapse]");
-  const triggerBtn = panel.querySelector("[data-lab-trigger]");
-
-  const renderLab = () => {
-    tabEls.forEach((b) => {
-      const on = b.dataset.labMode === activeFxMode;
-      b.classList.toggle("is-active", on);
-      b.setAttribute("aria-selected", String(on));
-    });
-    if (speedBtn) {
-      const isSlow = fxSpeedScale < 0.99;
-      speedBtn.textContent = isSlow ? `${fxSpeedScale}×` : "1×";
-      speedBtn.classList.toggle("is-on", isSlow);
-    }
-  };
-
-  const setMode = (id) => {
-    const key = String(id || "").toLowerCase();
-    if (!VALID_FX.has(key)) return;
-    activeFxMode = key;
-    try { localStorage.setItem("maapetit-theme-fx", key); } catch {}
-    renderLab();
-  };
-
-  const setSpeed = (val) => {
-    fxSpeedScale = val > 0.1 && val <= 2 ? Number(val) : 1;
-    renderLab();
-  };
-
-  tabEls.forEach((b) => {
-    b.addEventListener("click", () => {
-      setMode(b.dataset.labMode);
-      toggleThemeFrom(getPrimaryThemeBtn());
-    });
-  });
-  speedBtn?.addEventListener("click", () => {
-    setSpeed(fxSpeedScale < 0.99 ? 1 : 0.4);
-  });
-  collapseBtn?.addEventListener("click", () => {
-    const next = !panel.classList.contains("is-collapsed");
-    panel.classList.toggle("is-collapsed", next);
-    collapseBtn.textContent = next ? (isEn ? "FX" : "动效") : "×";
-    collapseBtn.setAttribute("aria-expanded", String(!next));
-  });
-  triggerBtn?.addEventListener("click", () => toggleThemeFrom(getPrimaryThemeBtn()));
-
-  document.addEventListener("keydown", (e) => {
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "") || document.activeElement?.isContentEditable) return;
-    if (e.key === "t" || e.key === "T") {
-      e.preventDefault();
-      toggleThemeFrom(getPrimaryThemeBtn());
-    }
-  });
-  renderLab();
-})();
