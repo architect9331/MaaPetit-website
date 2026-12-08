@@ -7,7 +7,7 @@
     </div>
 
     <!-- 真 3D 三联屏弧形软件窗口轮播（10 张真实 Windows 11 客户端截图，零 macOS 圆点） -->
-    <div class="triptych blur-in" style="--bi:2" data-triptych aria-label="客户端 3D 实机界面预览">
+    <div class="triptych blur-in" style="--bi:0" data-triptych aria-label="客户端 3D 实机界面预览">
       <button type="button" class="triptych__arrow triptych__arrow--prev" data-trip-prev aria-label="上一张界面截图"><svg aria-hidden="true"><use href="#i-chev-left"></use></svg></button>
       <div class="triptych__world" data-trip-world>
         <div class="triptych__rig" data-trip-rig>
@@ -104,6 +104,7 @@
     <div class="cta-row blur-in" style="--bi:3">
       <a class="btn-aurora" data-download href="{{DOWNLOAD_URL}}">
         <span class="btn-aurora__glow" aria-hidden="true"></span>
+        <span class="btn-aurora__ring" aria-hidden="true"></span>
         <span class="btn-aurora__core">
           <svg class="btn-aurora__win" aria-hidden="true"><use href="#i-windows"></use></svg>
           <span class="btn-aurora__text">
@@ -156,7 +157,7 @@
       </div>
 
       <div class="dock__item">
-        <a class="dock-btn" href="https://github.com/architect9331/MaaPetit" target="_blank" rel="noopener noreferrer"><svg aria-hidden="true"><use href="#i-github"></use></svg><span>GitHub<small class="mono" data-stars></small></span></a>
+        <a class="dock-btn" href="https://github.com/architect9331/MaaPetit" target="_blank" rel="noopener noreferrer"><svg aria-hidden="true"><use href="#i-github"></use></svg><span>GitHub<small class="mono" data-stars>{{STARS_DOCK}}</small></span></a>
       </div>
 
       <div class="dock__item">
@@ -488,7 +489,7 @@
         <svg class="contact__icon" aria-hidden="true"><use href="#i-github"></use></svg>
         <span class="contact__text">
           <strong>GitHub 仓库</strong>
-          <span class="mono-num">源码与 Star<span data-stars></span></span>
+          <span class="mono-num">源码与 Star<span data-stars>{{STARS_CARD}}</span></span>
         </span>
         <span class="contact__hint"><svg aria-hidden="true"><use href="#i-arrow-up-right"></use></svg></span>
       </a>

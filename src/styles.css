@@ -2,10 +2,25 @@
  * MaaPetit v3 — 真 3D 三联屏空间动效旗舰官网（对标 maa.plus）
  * 默认深色极光夜空 (#0b0c10) + 浅色莫兰迪粉彩珍珠玻璃 (#f4f5f8)
  */
-@property --aurora-angle {
-  syntax: "<angle>";
-  initial-value: 0deg;
-  inherits: false;
+@property --orb-1 {
+  syntax: "<color>";
+  initial-value: #0f4c75;
+  inherits: true;
+}
+@property --orb-2 {
+  syntax: "<color>";
+  initial-value: #3d246c;
+  inherits: true;
+}
+@property --orb-3 {
+  syntax: "<color>";
+  initial-value: #611d3a;
+  inherits: true;
+}
+@property --orb-4 {
+  syntax: "<color>";
+  initial-value: #0c4f5a;
+  inherits: true;
 }
 
 :root,
@@ -25,7 +40,7 @@
   --ink-secondary: #adb5c4;
   --ink-tertiary: #8d96a6;
   --title-grad: linear-gradient(180deg, #ffffff 15%, #cbd5e1 100%);
-  --aurora-core: rgb(15 17 24 / .91);
+  --aurora-core: rgb(15 17 24 / .94);
   --aurora-glow-op: .44;
   --btn-solid-bg: #f4f6fa;
   --btn-solid-ink: #0b0c10;
@@ -67,7 +82,7 @@
   --ink-secondary: #3f4a5c;
   --ink-tertiary: #596375;
   --title-grad: linear-gradient(180deg, #0f172a 15%, #334155 100%);
-  --aurora-core: rgb(255 255 255 / .93);
+  --aurora-core: rgb(255 255 255 / .95);
   --aurora-glow-op: .32;
   --btn-solid-bg: #111318;
   --btn-solid-ink: #ffffff;
@@ -180,15 +195,15 @@ kbd {
 /* ---- 极光呼吸光球背景 + 3D 星尘 Canvas ---- */
 .ambient-bg { position: fixed; inset: 0; z-index: -2; pointer-events: none; overflow: hidden; }
 .orb {
-  position: absolute; border-radius: 50%; filter: blur(122px);
+  position: absolute; border-radius: 50%;
   opacity: var(--orb-op); will-change: transform;
-  transition: background-color .5s var(--ease-out), opacity .4s ease;
+  transition: --orb-1 .5s var(--ease-out), --orb-2 .5s var(--ease-out), --orb-3 .5s var(--ease-out), --orb-4 .5s var(--ease-out), opacity .4s ease;
 }
 .ambient-bg--doc .orb { opacity: var(--orb-doc-op); }
-.orb--1 { width: 54vw; height: 54vw; max-width: 720px; max-height: 720px; left: -12%; top: -18%; background: var(--orb-1); animation: orbA 20s cubic-bezier(.45, 0, .55, 1) infinite alternate; }
-.orb--2 { width: 48vw; height: 48vw; max-width: 660px; max-height: 660px; right: -10%; top: -14%; background: var(--orb-2); animation: orbB 24s cubic-bezier(.45, 0, .55, 1) infinite alternate; }
-.orb--3 { width: 46vw; height: 46vw; max-width: 620px; max-height: 620px; right: 8%; bottom: -20%; background: var(--orb-3); animation: orbC 22s cubic-bezier(.45, 0, .55, 1) infinite alternate; }
-.orb--4 { width: 44vw; height: 44vw; max-width: 600px; max-height: 600px; left: 4%; bottom: -18%; background: var(--orb-4); animation: orbD 26s cubic-bezier(.45, 0, .55, 1) infinite alternate; }
+.orb--1 { width: 80vw; height: 80vw; max-width: 1080px; max-height: 1080px; left: -24%; top: -32%; background: radial-gradient(circle at center, var(--orb-1) 0%, color-mix(in srgb, var(--orb-1) 78%, transparent) 24%, color-mix(in srgb, var(--orb-1) 42%, transparent) 45%, color-mix(in srgb, var(--orb-1) 14%, transparent) 62%, transparent 76%); animation: orbA 20s cubic-bezier(.45, 0, .55, 1) infinite alternate; }
+.orb--2 { width: 72vw; height: 72vw; max-width: 990px; max-height: 990px; right: -22%; top: -28%; background: radial-gradient(circle at center, var(--orb-2) 0%, color-mix(in srgb, var(--orb-2) 78%, transparent) 24%, color-mix(in srgb, var(--orb-2) 42%, transparent) 45%, color-mix(in srgb, var(--orb-2) 14%, transparent) 62%, transparent 76%); animation: orbB 24s cubic-bezier(.45, 0, .55, 1) infinite alternate; }
+.orb--3 { width: 69vw; height: 69vw; max-width: 930px; max-height: 930px; right: -4%; bottom: -34%; background: radial-gradient(circle at center, var(--orb-3) 0%, color-mix(in srgb, var(--orb-3) 78%, transparent) 24%, color-mix(in srgb, var(--orb-3) 42%, transparent) 45%, color-mix(in srgb, var(--orb-3) 14%, transparent) 62%, transparent 76%); animation: orbC 22s cubic-bezier(.45, 0, .55, 1) infinite alternate; }
+.orb--4 { width: 66vw; height: 66vw; max-width: 900px; max-height: 900px; left: -8%; bottom: -32%; background: radial-gradient(circle at center, var(--orb-4) 0%, color-mix(in srgb, var(--orb-4) 78%, transparent) 24%, color-mix(in srgb, var(--orb-4) 42%, transparent) 45%, color-mix(in srgb, var(--orb-4) 14%, transparent) 62%, transparent 76%); animation: orbD 26s cubic-bezier(.45, 0, .55, 1) infinite alternate; }
 @keyframes orbA { from { transform: translate3d(0, 0, 0) scale(1); } to { transform: translate3d(6vw, 4vh, 0) scale(1.1); } }
 @keyframes orbB { from { transform: translate3d(0, 0, 0) scale(1.04); } to { transform: translate3d(-5vw, 6vh, 0) scale(.94); } }
 @keyframes orbC { from { transform: translate3d(0, 0, 0) scale(.96); } to { transform: translate3d(-6vw, -5vh, 0) scale(1.08); } }
@@ -411,7 +426,7 @@ img[data-zoomable] { cursor: zoom-in; }
   to { opacity: 1; filter: none; transform: none; }
 }
 @keyframes tripFade {
-  from { opacity: 0; transform: translate3d(0, 20px, 0) scale(.97); }
+  from { opacity: .01; transform: translate3d(0, 14px, 0) scale(.985); }
   to { opacity: 1; transform: none; }
 }
 .hero__head { text-align: center; max-width: 900px; }
@@ -449,7 +464,8 @@ img[data-zoomable] { cursor: zoom-in; }
 .triptych__card[data-slot="right"] { transform: translate3d(55%, 2%, -120px) rotateY(-12deg) rotateX(0deg) scale(.9); z-index: 2; opacity: 1; pointer-events: auto; cursor: pointer; }
 .triptych__card[data-slot="far-left"] { transform: translate3d(-86%, 4%, -240px) rotateY(20deg) scale(.78); z-index: 1; opacity: 0; pointer-events: none; }
 .triptych__card[data-slot="far-right"] { transform: translate3d(86%, 4%, -240px) rotateY(-20deg) scale(.78); z-index: 1; opacity: 0; pointer-events: none; }
-.triptych__card[data-slot="hidden"] { transform: translate3d(0%, 5%, -300px) scale(.74); z-index: 0; opacity: 0; pointer-events: none; visibility: hidden; }
+.triptych__card[data-slot="hidden"] { transform: translate3d(0%, 5%, -300px) scale(.74); z-index: 0; opacity: 0; pointer-events: none; visibility: hidden; will-change: auto; }
+.triptych__card[data-slot="hidden"] .triptych__inner, .triptych__card[data-slot="far-left"] .triptych__inner, .triptych__card[data-slot="far-right"] .triptych__inner { will-change: auto; }
 
 .triptych__inner {
   position: relative; width: 100%; height: 100%; border-radius: 12px; overflow: hidden;
@@ -488,21 +504,22 @@ img[data-zoomable] { cursor: zoom-in; }
   filter: none;
 }
 .triptych__glare, .shot-3d__glare {
-  position: absolute; inset: 0; pointer-events: none; opacity: 0;
+  position: absolute; left: 0; top: 0; width: 520px; height: 520px; pointer-events: none; opacity: 0;
+  transform: translate3d(calc(var(--gx, 0px) - 260px), calc(var(--gy, 0px) - 260px), 0);
   transition: opacity .28s var(--ease-out);
-  background: radial-gradient(520px circle at var(--gx, 50%) var(--gy, 30%), rgb(255 255 255 / .12), transparent 58%);
+  background: radial-gradient(circle at center, rgb(255 255 255 / .12) 0%, transparent 58%);
 }
 .shot-3d__glare {
-  background: radial-gradient(520px circle at var(--gx, 50%) var(--gy, 30%), rgb(255 255 255 / .08), transparent 58%);
+  background: radial-gradient(circle at center, rgb(255 255 255 / .08) 0%, transparent 58%);
 }
 :root[data-theme="light"] .triptych__glare {
-  background: radial-gradient(520px circle at var(--gx, 50%) var(--gy, 30%), rgb(255 255 255 / .23), transparent 58%);
+  background: radial-gradient(circle at center, rgb(255 255 255 / .23) 0%, transparent 58%);
 }
 :root[data-theme="light"] .shot-3d__glare {
-  background: radial-gradient(520px circle at var(--gx, 50%) var(--gy, 30%), rgb(255 255 255 / .16), transparent 58%);
+  background: radial-gradient(circle at center, rgb(255 255 255 / .16) 0%, transparent 58%);
 }
 .triptych__card[data-slot="center"] .triptych__glare.is-lit,
-.shot-3d.is-tilting .shot-3d__glare { opacity: 1; }
+.shot-3d.is-tilting .shot-3d__glare { opacity: 1; will-change: transform; }
 
 .triptych__arrow {
   position: absolute; top: 50%; z-index: 8; transform: translateY(-50%);
@@ -542,22 +559,35 @@ img[data-zoomable] { cursor: zoom-in; }
   display: flex; flex-wrap: wrap; align-items: stretch; justify-content: center; gap: 14px;
 }
 .btn-aurora {
-  position: relative; display: inline-flex; padding: 2px; border-radius: 14px; text-decoration: none;
-  background: linear-gradient(120deg, #38bdf8, #818cf8, #f472b6, #fbbf24, #34d399);
-  background: conic-gradient(from var(--aurora-angle, 0deg), #38bdf8, #818cf8, #f472b6, #fbbf24, #34d399, #38bdf8);
-  animation: auroraSpin 4.2s linear infinite;
+  position: relative; isolation: isolate; overflow: visible; display: inline-flex; padding: 2px; border-radius: 14px; text-decoration: none;
   transition: transform .14s var(--ease-out);
 }
-@keyframes auroraSpin { to { --aurora-angle: 360deg; } }
+.btn-aurora__ring {
+  position: absolute; inset: 0; z-index: 0; border-radius: inherit; overflow: hidden; pointer-events: none;
+}
+.btn-aurora__ring::before {
+  content: ""; position: absolute; left: 50%; top: 50%; width: max(150%, 420px); aspect-ratio: 1;
+  background: conic-gradient(#38bdf8, #818cf8, #f472b6, #fbbf24, #34d399, #38bdf8);
+  transform: translate(-50%, -50%) rotate(0deg);
+  animation: auroraSpin 4.2s linear infinite;
+  will-change: transform;
+}
+.btn-aurora.is-paused .btn-aurora__ring::before { animation-play-state: paused; }
+@keyframes auroraSpin {
+  from { transform: translate(-50%, -50%) rotate(0deg); }
+  to { transform: translate(-50%, -50%) rotate(360deg); }
+}
 .btn-aurora:active { transform: scale(.97); }
 .btn-aurora__glow {
   position: absolute; inset: -3px; z-index: -1; border-radius: 17px; pointer-events: none;
-  background: inherit; filter: blur(18px); opacity: var(--aurora-glow-op);
+  background: linear-gradient(120deg, #38bdf8, #818cf8, #f472b6, #fbbf24, #34d399);
+  filter: blur(18px); opacity: var(--aurora-glow-op);
   transition: opacity .24s var(--ease-out), filter .24s var(--ease-out);
 }
 .btn-aurora__core {
+  position: relative; z-index: 1;
   display: inline-flex; align-items: center; gap: 13px; height: 58px; padding: 0 28px 0 22px;
-  border-radius: 12px; background: var(--aurora-core); backdrop-filter: blur(16px);
+  border-radius: 12px; background: var(--aurora-core);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / .14); color: var(--ink);
 }
 .btn-aurora__win { display: block; flex: none; margin: 0; width: 22px; height: 22px; color: var(--ink); transition: transform .2s var(--ease-out); }
@@ -656,7 +686,7 @@ h2 { margin-top: 8px; font: 700 clamp(30px, 3.6vw, 44px)/1.18 var(--font-display
 .glass-panel, .glass-card {
   border-radius: 22px; background: var(--glass); border: 1px solid var(--glass-border);
   box-shadow: var(--glass-edge), var(--shadow-card);
-  backdrop-filter: blur(20px) saturate(140%);
+  backdrop-filter: blur(14px) saturate(140%);
   transition: border-color .2s var(--ease-out);
 }
 .glass-panel { padding: 40px; }
@@ -811,7 +841,7 @@ h2 { margin-top: 8px; font: 700 clamp(30px, 3.6vw, 44px)/1.18 var(--font-display
 .swiss-grid {
   display: grid; gap: 1px; background: var(--line);
   border: 1px solid var(--glass-border); border-radius: 18px; overflow: hidden;
-  box-shadow: var(--glass-edge), var(--shadow-card); backdrop-filter: blur(20px) saturate(140%);
+  box-shadow: var(--glass-edge), var(--shadow-card); backdrop-filter: blur(14px) saturate(140%);
 }
 .swiss-grid--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .swiss-grid--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -1439,6 +1469,7 @@ a.contact .contact__hint { min-width: 24px; }
   }
   .popover.is-open { transform: translateY(0) scale(1); }
   .section { padding: 58px 0; }
+  .glass-panel, .glass-card, .swiss-grid { backdrop-filter: blur(8px) saturate(130%); }
   .glass-panel, .news__main { padding: 18px; }
   .wb-card, .wb-card--full { padding: 16px; }
   .spec-bar { grid-template-columns: minmax(0, 1fr); }
@@ -1457,7 +1488,7 @@ a.contact .contact__hint { min-width: 24px; }
 /* ---- 减少动态效果：关闭全部 3D/星尘/光球/流光/躲避/弹跳，保留 0.18s 透明与色彩过渡 ---- */
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  .orb, .btn-aurora, .blur-in, .glass-circle svg.is-swapping, .glass-circle.is-pulsing::after, .contact.is-copied .contact__hint svg, .pop-row.is-copied .pop-row__act svg { animation: none; }
+  .orb, .btn-aurora, .btn-aurora__ring::before, .blur-in, .glass-circle svg.is-swapping, .glass-circle.is-pulsing::after, .contact.is-copied .contact__hint svg, .pop-row.is-copied .pop-row__act svg { animation: none; }
   .celestial-ico__core, .celestial-ico__cut, .celestial-ico__rays { transition: opacity .18s ease !important; }
   .blur-in { opacity: 1; filter: none; transform: none; }
   .starfield { display: none; }

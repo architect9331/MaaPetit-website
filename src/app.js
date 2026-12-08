@@ -73,6 +73,11 @@ let activeVT = null;
 let activeOverlayCleanup = null;
 let vtSeq = 0;
 let redrawStarsNow = () => {};
+let syncStars = () => {};
+const runIdle = (fn, timeout = 1400) => {
+  if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(fn, { timeout });
+  else window.setTimeout(fn, Math.min(timeout, 900));
+};
 
 const THEME_FX_DURATION = 700;
 const ACCENT_FX_DURATION = 460;
@@ -531,10 +536,10 @@ if (starCanvas && !reducedMotion.matches) {
     }));
     let w = 0, h = 0, dpr = 1;
     let mx = 0, my = 0, smx = 0, smy = 0;
-    let starBoost = 0, starDir = 1, lastTs = 0;
+    let lastTs = 0;
     let raf = 0;
     const resize = () => {
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       w = window.innerWidth;
       h = window.innerHeight;
       starCanvas.width = Math.round(w * dpr);
@@ -549,16 +554,16 @@ if (starCanvas && !reducedMotion.matches) {
         my = (e.clientY / (h || 1) - 0.5) * 2;
       }, { passive: true });
     }
-    const renderStars = (step) => {
+    const renderStars = (step, stepScale = 1) => {
       ctx.clearRect(0, 0, w, h);
       const dark = isDarkTheme();
       const hw = w * 0.5, hh = h * 0.5;
-      const mult = 1 + starBoost;
+      const alphaBase = dark ? 0.34 : 0.19;
       for (const s of stars) {
         if (step) {
-          s.z -= s.vz * mult;
-          s.x += s.vx * (1 + starBoost * 0.5) + starBoost * -0.00055 * starDir;
-          s.y += s.vy * (1 + starBoost * 0.5) + starBoost * 0.00022 * starDir;
+          s.z -= s.vz * stepScale;
+          s.x += s.vx * stepScale;
+          s.y += s.vy * stepScale;
           if (s.z <= 0.14 || Math.abs(s.x) > 1.35 || Math.abs(s.y) > 1.35) {
             s.z = 1;
             s.x = (Math.random() - 0.5) * 1.9;
@@ -571,33 +576,38 @@ if (starCanvas && !reducedMotion.matches) {
         if (px < -10 || px > w + 10 || py < -10 || py > h + 10) continue;
         const depth = Math.min(1, Math.max(0, (1 - s.z) * 1.25));
         const r = 0.65 + depth * 1.35;
-        const alpha = (dark ? 0.34 : 0.19) * Math.sin(depth * Math.PI * 0.85 + 0.15);
+        ctx.globalAlpha = alphaBase * Math.sin(depth * Math.PI * 0.85 + 0.15);
         ctx.fillStyle = dark
-          ? s.hue === "rose" ? `rgba(244,174,196,${alpha.toFixed(3)})` : s.hue === "cyan" ? `rgba(176,226,255,${alpha.toFixed(3)})` : `rgba(245,246,250,${alpha.toFixed(3)})`
-          : s.hue === "rose" ? `rgba(180,96,128,${alpha.toFixed(3)})` : `rgba(71,85,105,${alpha.toFixed(3)})`;
+          ? (s.hue === "rose" ? "#f4aec4" : s.hue === "cyan" ? "#b0e2ff" : "#f5f6fa")
+          : (s.hue === "rose" ? "#b46080" : "#475569");
         ctx.beginPath();
         ctx.arc(px, py, r, 0, Math.PI * 2);
         ctx.fill();
       }
+      ctx.globalAlpha = 1;
     };
-    redrawStarsNow = () => renderStars(false);
+    redrawStarsNow = () => renderStars(false, 0);
     const draw = (ts = performance.now()) => {
       raf = 0;
-      if (document.hidden || reducedMotion.matches) return;
+      if (document.hidden || reducedMotion.matches || lbOpen) return;
       const dt = lastTs ? Math.min((ts - lastTs) / 1000, 1 / 20) : 1 / 60;
       lastTs = ts;
       smx += (mx - smx) * (1 - Math.exp(-3.2 * dt));
       smy += (my - smy) * (1 - Math.exp(-3.2 * dt));
-      if (starBoost > 0.01) starBoost *= Math.exp(-3.8 * dt);
-      else starBoost = 0;
-      renderStars(true);
+      renderStars(true, dt * 60);
       raf = requestAnimationFrame(draw);
     };
-    const startStars = () => { if (!raf && !document.hidden && !reducedMotion.matches) raf = requestAnimationFrame(draw); };
-    document.addEventListener("visibilitychange", () => {
-      if (document.hidden && raf) { cancelAnimationFrame(raf); raf = 0; }
-      else startStars();
-    });
+    const startStars = () => {
+      if (!raf && !document.hidden && !reducedMotion.matches && !lbOpen) {
+        lastTs = 0;
+        raf = requestAnimationFrame(draw);
+      }
+    };
+    const stopStars = () => {
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+    };
+    syncStars = () => (lbOpen || document.hidden ? stopStars() : startStars());
+    document.addEventListener("visibilitychange", syncStars);
     startStars();
   }
 }
@@ -610,6 +620,21 @@ const backTopRing = backTopBtn?.querySelector("[data-back-top-ring]");
 const backTopCirc = backTopRing ? 2 * Math.PI * Number(backTopRing.getAttribute("r") || 20.1) : 0;
 let backTopHideTimer = 0;
 let syncHeroStage = null;
+let vwCache = window.innerWidth;
+let vhCache = window.innerHeight;
+let isMobileCache = vwCache <= 680;
+let maxScrollCache = Math.max(1, root.scrollHeight - vhCache);
+const refreshViewportMetrics = () => {
+  vwCache = window.innerWidth;
+  vhCache = window.innerHeight;
+  isMobileCache = vwCache <= 680;
+  maxScrollCache = Math.max(1, root.scrollHeight - vhCache);
+};
+if ("ResizeObserver" in window && document.body) {
+  new ResizeObserver(() => {
+    maxScrollCache = Math.max(1, root.scrollHeight - vhCache);
+  }).observe(document.body);
+}
 let scrollYCache = window.scrollY;
 let scrollQueued = false;
 
@@ -633,8 +658,7 @@ const updateScroll = () => {
       backTopHideTimer = window.setTimeout(() => { if (window.scrollY <= 280) backTopBtn.hidden = true; }, 220);
     }
     if (backTopRing && backTopCirc > 0) {
-      const maxScroll = Math.max(1, root.scrollHeight - window.innerHeight);
-      const progress = Math.min(1, Math.max(0, scrollYCache / maxScroll));
+      const progress = Math.min(1, Math.max(0, scrollYCache / maxScrollCache));
       backTopRing.style.strokeDashoffset = (backTopCirc * (1 - progress)).toFixed(2);
     }
   }
@@ -646,9 +670,10 @@ window.addEventListener("scroll", () => {
   requestAnimationFrame(updateScroll);
 }, { passive: true });
 window.addEventListener("resize", () => {
+  refreshViewportMetrics();
   updateScroll();
-  if (drawerOpen && window.innerWidth > 860) setDrawer(false, false);
-  if (tocOpen && window.innerWidth > 960) setTocSheet(false, false);
+  if (drawerOpen && vwCache > 860) setDrawer(false, false);
+  if (tocOpen && vwCache > 960) setTocSheet(false, false);
 }, { passive: true });
 updateScroll();
 backTopBtn?.addEventListener("click", () => {
@@ -769,6 +794,8 @@ const openLightbox = (items, start = 0, trigger = document.activeElement) => {
   lbTrigger = trigger;
   lbByKey = lastInputKey;
   lbOpen = true;
+  syncStars();
+  syncHeroStage?.();
   lightbox.hidden = false;
   syncBodyScrollLock();
   renderLightbox();
@@ -778,6 +805,8 @@ const openLightbox = (items, start = 0, trigger = document.activeElement) => {
 const closeLightbox = () => {
   if (!lightbox || !lbOpen) return;
   lbOpen = false;
+  syncStars();
+  syncHeroStage?.();
   lightbox.classList.remove("is-open");
   syncBodyScrollLock();
   window.setTimeout(() => { if (!lbOpen) lightbox.hidden = true; }, 220);
@@ -806,7 +835,7 @@ document.querySelectorAll("img[data-zoomable]").forEach((img) => {
     const nodes = group ? [...document.querySelectorAll(`img[data-zoomable][data-zoom-group="${group}"]`)] : [img];
     openLightbox(
       nodes.map((n) => ({
-        src: n.currentSrc || n.getAttribute("src"),
+        src: n.dataset.zoomSrc || n.currentSrc || n.getAttribute("src"),
         alt: n.alt,
         title: n.dataset.zoomTitle || n.alt,
         caption: n.closest("figure")?.querySelector("figcaption")?.textContent?.trim() || "",
@@ -847,13 +876,22 @@ if (tripRoot && tripRig && tripCards.length) {
   const overviewImg = overviewCard?.querySelector("img");
   let activeIdx = 0;
 
-  // 预加载并预解码主界面浅/深双图，保证 View Transition 切边扫过时即刻清晰无空帧
+  // 仅在浏览器空闲或悬停主题按钮时预加载另一套主题主屏图，避免抢占首屏 LCP 带宽
   if (overviewCard) {
-    [overviewCard.dataset.lightSrc, overviewCard.dataset.darkSrc].forEach((src) => {
+    let oppositePreloaded = false;
+    const preloadOpposite = () => {
+      if (oppositePreloaded) return;
+      oppositePreloaded = true;
+      const src = isDarkTheme() ? overviewCard.dataset.lightSrc : overviewCard.dataset.darkSrc;
       if (!src) return;
       const im = new Image();
       im.src = src;
       im.decode?.().catch(() => {});
+    };
+    runIdle(preloadOpposite, 1600);
+    themeBtns.forEach((btn) => {
+      btn.addEventListener("pointerenter", preloadOpposite, { once: true, passive: true });
+      btn.addEventListener("focus", preloadOpposite, { once: true });
     });
   }
 
@@ -880,6 +918,7 @@ if (tripRoot && tripRig && tripCards.length) {
     updateCenterMeta(false);
   };
 
+  let invalidateHeroRects = () => {};
   const applySlots = (animateTitle = true) => {
     tripCards.forEach((card, idx) => {
       let diff = (idx - activeIdx + N) % N;
@@ -894,6 +933,7 @@ if (tripRoot && tripRig && tripCards.length) {
       card.dataset.slot = slot;
       card.setAttribute("aria-hidden", String(Math.abs(diff) > 1));
     });
+    invalidateHeroRects();
     updateCenterMeta(animateTitle);
   };
 
@@ -969,36 +1009,55 @@ if (tripRoot && tripRig && tripCards.length) {
   // 60fps GPU 阻尼 3D 透视跟随 + 柔和呼吸微动 + 向下滚动 3D 扇形展散（嵌套 inner 层，零冲突！）
   if (!reducedMotion.matches) {
     const heroEl = document.getElementById("download");
+    const auroraBtn = heroEl?.querySelector(".btn-aurora");
     const inners = tripCards.map((c) => ({ card: c, el: c.querySelector(".triptych__inner"), glare: c.querySelector(".triptych__glare") }));
     let tx = 0, ty = 0, cx = 0, cy = 0, pointerInHero = false, tRaf = 0;
+    let heroRect = null, centerRect = null, ptrX = 0, ptrY = 0, ptrDirty = false;
+    invalidateHeroRects = () => { centerRect = null; };
+    const sampleDocRect = (el) => {
+      const r = el.getBoundingClientRect();
+      return { left: r.left, docTop: r.top + scrollYCache, width: r.width || 1, height: r.height || 1 };
+    };
+    window.addEventListener("resize", () => { heroRect = null; centerRect = null; }, { passive: true });
 
     if (finePointer.matches && heroEl) {
-      heroEl.addEventListener("pointermove", (e) => {
-        const r = heroEl.getBoundingClientRect();
-        tx = Math.max(-1, Math.min(1, ((e.clientX - r.left) / r.width - 0.5) * 2));
-        ty = Math.max(-1, Math.min(1, ((e.clientY - r.top) / r.height - 0.5) * 2));
-        pointerInHero = true;
+      heroEl.addEventListener("pointerenter", () => {
+        heroRect = sampleDocRect(heroEl);
         const centerItem = inners[activeIdx];
-        if (centerItem?.glare) {
-          const cr = centerItem.el.getBoundingClientRect();
-          const gx = ((e.clientX - cr.left) / (cr.width || 1)) * 100;
-          const gy = ((e.clientY - cr.top) / (cr.height || 1)) * 100;
-          centerItem.glare.style.setProperty("--gx", `${gx.toFixed(1)}%`);
-          centerItem.glare.style.setProperty("--gy", `${gy.toFixed(1)}%`);
-          centerItem.glare.classList.add("is-lit");
-        }
+        if (centerItem?.el) centerRect = sampleDocRect(centerItem.el);
+      }, { passive: true });
+      heroEl.addEventListener("pointermove", (e) => {
+        ptrX = e.clientX;
+        ptrY = e.clientY;
+        pointerInHero = true;
+        ptrDirty = true;
       }, { passive: true });
       heroEl.addEventListener("pointerleave", () => {
-        tx = 0; ty = 0; pointerInHero = false;
+        tx = 0; ty = 0; pointerInHero = false; ptrDirty = false;
         inners.forEach((it) => it.glare?.classList.remove("is-lit"));
       });
     }
 
-    const isHeroInRange = () => scrollYCache < window.innerHeight * 1.45;
+    const isHeroInRange = () => scrollYCache < vhCache * 1.45;
     const animateStage = (now) => {
       tRaf = 0;
-      // 离开首屏视口较远时停止续帧，回滚时由 updateScroll 按需唤醒，避免后台空转
-      if (document.hidden || reducedMotion.matches || !isHeroInRange()) return;
+      // 离开首屏视口较远或打开灯箱时停止续帧，回滚/关闭灯箱时按需唤醒
+      if (document.hidden || reducedMotion.matches || lbOpen || !isHeroInRange()) return;
+      if (ptrDirty && heroEl) {
+        ptrDirty = false;
+        if (!heroRect) heroRect = sampleDocRect(heroEl);
+        const hTop = heroRect.docTop - scrollYCache;
+        tx = Math.max(-1, Math.min(1, ((ptrX - heroRect.left) / heroRect.width - 0.5) * 2));
+        ty = Math.max(-1, Math.min(1, ((ptrY - hTop) / heroRect.height - 0.5) * 2));
+        const centerItem = inners[activeIdx];
+        if (centerItem?.glare) {
+          if (!centerRect) centerRect = sampleDocRect(centerItem.el);
+          const cTop = centerRect.docTop - scrollYCache;
+          centerItem.glare.style.setProperty("--gx", `${(ptrX - centerRect.left).toFixed(1)}px`);
+          centerItem.glare.style.setProperty("--gy", `${(ptrY - cTop).toFixed(1)}px`);
+          centerItem.glare.classList.add("is-lit");
+        }
+      }
       const p = Math.min(1, Math.max(0, scrollYCache / 760));
       cx += (tx - cx) * 0.06;
       cy += (ty - cy) * 0.06;
@@ -1009,9 +1068,8 @@ if (tripRoot && tripRig && tripCards.length) {
       const scale = 1 - p * 0.026;
       tripRig.style.transform = `translate3d(0, ${(breatheY - p * 10).toFixed(2)}px, ${(-p * 34).toFixed(1)}px) rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg) scale(${scale.toFixed(4)})`;
 
-      const isMobile = window.innerWidth <= 680;
-      const fanX = (isMobile ? 10 : 34) * p;
-      const fanRot = (isMobile ? 2 : 4.2) * p;
+      const fanX = (isMobileCache ? 10 : 34) * p;
+      const fanRot = (isMobileCache ? 2 : 4.2) * p;
       for (const { card, el } of inners) {
         const slot = card.dataset.slot;
         if (slot === "center") {
@@ -1027,18 +1085,17 @@ if (tripRoot && tripRig && tripCards.length) {
       tRaf = requestAnimationFrame(animateStage);
     };
     const startStage = () => {
-      if (!tRaf && !document.hidden && !reducedMotion.matches && isHeroInRange()) {
+      auroraBtn?.classList.remove("is-paused");
+      if (!tRaf && !document.hidden && !reducedMotion.matches && !lbOpen && isHeroInRange()) {
         tRaf = requestAnimationFrame(animateStage);
       }
     };
     const stopStage = () => {
+      auroraBtn?.classList.add("is-paused");
       if (tRaf) { cancelAnimationFrame(tRaf); tRaf = 0; }
     };
-    syncHeroStage = () => (isHeroInRange() ? startStage() : stopStage());
-    document.addEventListener("visibilitychange", () => {
-      if (document.hidden) stopStage();
-      else startStage();
-    });
+    syncHeroStage = () => (!lbOpen && !document.hidden && isHeroInRange() ? startStage() : stopStage());
+    document.addEventListener("visibilitychange", syncHeroStage);
     startStage();
   }
 
@@ -1130,28 +1187,51 @@ document.addEventListener("click", (e) => {
   if (panel && !panel.contains(e.target) && !e.target.closest?.("[data-pop-trigger]")) closeAllPopovers(false);
 });
 
-// ---- 下屏卡片克制微立体倾角（±1.4°）+ 柔光光标反光 ([data-tilt])
+// ---- 下屏卡片克制微立体倾角（±1.4°）+ 柔光光标反光 ([data-tilt]，缓存文档坐标 + rAF 节流)
 if (finePointer.matches && !reducedMotion.matches) {
-  document.querySelectorAll("[data-tilt]").forEach((box) => {
+  const tiltBoxes = [...document.querySelectorAll("[data-tilt]")];
+  const tiltResetters = [];
+  tiltBoxes.forEach((box) => {
     const glare = box.querySelector(".shot-3d__glare");
-    box.addEventListener("pointermove", (e) => {
+    let rect = null, rafId = 0, mx = 0, my = 0;
+    const sample = () => {
       const r = box.getBoundingClientRect();
-      const nx = (e.clientX - r.left) / (r.width || 1);
-      const ny = (e.clientY - r.top) / (r.height || 1);
+      rect = { left: r.left, docTop: r.top + scrollYCache, width: r.width || 1, height: r.height || 1 };
+    };
+    tiltResetters.push(() => { rect = null; });
+    const applyTilt = () => {
+      rafId = 0;
+      if (!rect) sample();
+      const top = rect.docTop - scrollYCache;
+      const lx = mx - rect.left;
+      const ly = my - top;
+      const nx = lx / rect.width;
+      const ny = ly / rect.height;
       const ry = (nx - 0.5) * 2.8;
       const rx = -(ny - 0.5) * 2.8;
       box.classList.add("is-tilting");
       box.style.transform = `perspective(1200px) translate3d(0, -2px, 0) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
       if (glare) {
-        glare.style.setProperty("--gx", `${(nx * 100).toFixed(1)}%`);
-        glare.style.setProperty("--gy", `${(ny * 100).toFixed(1)}%`);
+        glare.style.setProperty("--gx", `${lx.toFixed(1)}px`);
+        glare.style.setProperty("--gy", `${ly.toFixed(1)}px`);
       }
+    };
+    box.addEventListener("pointerenter", sample, { passive: true });
+    box.addEventListener("pointermove", (e) => {
+      mx = e.clientX;
+      my = e.clientY;
+      if (!rafId) rafId = requestAnimationFrame(applyTilt);
     }, { passive: true });
     box.addEventListener("pointerleave", () => {
+      if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+      rect = null;
       box.classList.remove("is-tilting");
       box.style.transform = "";
     });
   });
+  if (tiltResetters.length) {
+    window.addEventListener("resize", () => tiltResetters.forEach((fn) => fn()), { passive: true });
+  }
 }
 
 // ---- 自动钓鱼 3 模式硬件参数带联动
@@ -1282,34 +1362,85 @@ const syncFactRows = () => {
 syncFactRows();
 
 if (document.querySelector("[data-download]")) {
-  fetch("https://api.github.com/repos/architect9331/MaaPetit/releases?per_page=10", { headers: { Accept: "application/vnd.github+json" } })
-    .then((r) => (r.ok ? r.json() : Promise.reject()))
-    .then((list) => {
-      const rel = list.find((item) => !item.draft && item.assets.some((a) => ASSET_RE.test(a.name)));
-      const asset = rel?.assets?.find((a) => ASSET_RE.test(a.name));
-      if (!asset) return;
-      const date = rel.published_at ? new Date(rel.published_at).toLocaleDateString("zh-CN", { timeZone: "Asia/Shanghai" }) : "";
-      const size = asset.size ? `${Math.round(asset.size / 1024 / 1024)} MB` : "";
-      const dlSub = [rel.tag_name, size].filter(Boolean).join(" · ");
-      document.querySelectorAll("[data-download]").forEach((a) => (a.href = asset.browser_download_url));
-      document.querySelectorAll("[data-release-version]").forEach((n) => (n.textContent = rel.tag_name));
-      document.querySelectorAll("[data-dl-sub]").forEach((n) => (n.textContent = dlSub));
-      document.querySelectorAll("[data-release-date]").forEach((n) => (n.textContent = date));
-      document.querySelectorAll("[data-release-size]").forEach((n) => (n.textContent = size));
-      if (rel.html_url) document.querySelectorAll("[data-release-link]").forEach((a) => (a.href = rel.html_url));
-      syncFactRows();
-    })
-    .catch(() => {});
-
-  fetch("https://api.github.com/repos/architect9331/MaaPetit")
-    .then((r) => (r.ok ? r.json() : Promise.reject()))
-    .then((info) => {
-      if (!info.stargazers_count) return;
-      document.querySelectorAll("[data-stars]").forEach((el) => {
-        el.textContent = el.closest(".dock-btn") ? ` ★ ${info.stargazers_count}` : ` · ★ ${info.stargazers_count}`;
-      });
-    })
-    .catch(() => {});
+  const GH_CACHE_KEY = "maapetit-gh-meta-v1";
+  const GH_TTL_MS = 30 * 60 * 1000;
+  const applyReleaseMeta = (meta) => {
+    if (!meta?.downloadUrl) return;
+    const dlSub = [meta.tag, meta.size].filter(Boolean).join(" · ");
+    document.querySelectorAll("[data-download]").forEach((a) => (a.href = meta.downloadUrl));
+    document.querySelectorAll("[data-release-version]").forEach((n) => (n.textContent = meta.tag));
+    document.querySelectorAll("[data-dl-sub]").forEach((n) => (n.textContent = dlSub));
+    document.querySelectorAll("[data-release-date]").forEach((n) => (n.textContent = meta.date || ""));
+    document.querySelectorAll("[data-release-size]").forEach((n) => (n.textContent = meta.size || ""));
+    if (meta.htmlUrl) document.querySelectorAll("[data-release-link]").forEach((a) => (a.href = meta.htmlUrl));
+    syncFactRows();
+  };
+  const applyStars = (stars) => {
+    if (!Number.isFinite(stars) || stars <= 0) return;
+    document.querySelectorAll("[data-stars]").forEach((el) => {
+      el.textContent = el.closest(".dock-btn") ? ` ★ ${stars}` : ` · ★ ${stars}`;
+    });
+  };
+  let cached = null;
+  try { cached = JSON.parse(localStorage.getItem(GH_CACHE_KEY) || "null"); } catch { cached = null; }
+  if (cached) {
+    applyReleaseMeta(cached.release);
+    applyStars(cached.stars);
+  }
+  const now = Date.now();
+  const isFresh = cached && typeof cached.expiresAt === "number" && now < cached.expiresAt;
+  if (!isFresh) {
+    runIdle(async () => {
+      let releaseMeta = cached?.release || null;
+      let stars = cached?.stars || 0;
+      let rateLimited = false;
+      const [relRes, repoRes] = await Promise.allSettled([
+        fetch("https://api.github.com/repos/architect9331/MaaPetit/releases?per_page=10", { headers: { Accept: "application/vnd.github+json" } }),
+        fetch("https://api.github.com/repos/architect9331/MaaPetit", { headers: { Accept: "application/vnd.github+json" } }),
+      ]);
+      if (relRes.status === "fulfilled") {
+        if (relRes.value.status === 403 || relRes.value.status === 429) rateLimited = true;
+        else if (relRes.value.ok) {
+          try {
+            const list = await relRes.value.json();
+            const rel = list.find((item) => !item.draft && item.assets.some((a) => ASSET_RE.test(a.name)));
+            const asset = rel?.assets?.find((a) => ASSET_RE.test(a.name));
+            if (asset) {
+              releaseMeta = {
+                tag: rel.tag_name,
+                date: rel.published_at ? new Date(rel.published_at).toLocaleDateString("zh-CN", { timeZone: "Asia/Shanghai" }) : "",
+                size: asset.size ? `${Math.round(asset.size / 1024 / 1024)} MB` : "",
+                downloadUrl: asset.browser_download_url,
+                htmlUrl: rel.html_url || "",
+              };
+              applyReleaseMeta(releaseMeta);
+            }
+          } catch {}
+        }
+      }
+      if (repoRes.status === "fulfilled") {
+        if (repoRes.value.status === 403 || repoRes.value.status === 429) rateLimited = true;
+        else if (repoRes.value.ok) {
+          try {
+            const info = await repoRes.value.json();
+            if (info?.stargazers_count) {
+              stars = info.stargazers_count;
+              applyStars(stars);
+            }
+          } catch {}
+        }
+      }
+      if (releaseMeta || stars || rateLimited) {
+        try {
+          localStorage.setItem(GH_CACHE_KEY, JSON.stringify({
+            release: releaseMeta,
+            stars,
+            expiresAt: Date.now() + (rateLimited ? GH_TTL_MS * 2 : GH_TTL_MS),
+          }));
+        } catch {}
+      }
+    }, 1800);
+  }
 }
 
 // ---- 复制 QQ 群号 & 手册章节锚点
@@ -1533,7 +1664,25 @@ if (search && searchIndexUrl && searchResults) {
       indexPromise = fetch(searchIndexUrl)
         .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`HTTP ${res.status}`))))
         .then((rows) => {
-          indexData = Array.isArray(rows) ? rows : [];
+          indexData = Array.isArray(rows)
+            ? rows.map((row) => {
+                const titleLow = (row.title || "").toLowerCase();
+                const secLow = (row.section || "").toLowerCase();
+                const excerptLow = (row.excerpt || "").toLowerCase();
+                const headings = Array.isArray(row.headings)
+                  ? row.headings.map((h) => ({ ...h, _low: (h.text || "").toLowerCase() }))
+                  : [];
+                const headingsLow = headings.map((h) => h._low).join(" ");
+                return {
+                  ...row,
+                  headings,
+                  _titleLow: titleLow,
+                  _secLow: secLow,
+                  _excerptLow: excerptLow,
+                  _haystack: `${titleLow} ${secLow} ${headingsLow} ${excerptLow}`,
+                };
+              })
+            : [];
           return indexData;
         })
         .catch(() => {
@@ -1613,24 +1762,22 @@ if (search && searchIndexUrl && searchResults) {
     }
     const terms = raw.toLowerCase().split(/\s+/).filter(Boolean);
     const scored = [];
+    const fullQuery = raw.toLowerCase();
     for (const row of rows) {
-      const titleLow = (row.title || "").toLowerCase();
-      const secLow = (row.section || "").toLowerCase();
-      const excerptLow = (row.excerpt || "").toLowerCase();
-      const headings = Array.isArray(row.headings) ? row.headings : [];
-      const headingsLow = headings.map((h) => (h.text || "").toLowerCase()).join(" ");
-      const haystack = `${titleLow} ${secLow} ${headingsLow} ${excerptLow}`;
-      if (!terms.every((t) => haystack.includes(t))) continue;
+      const titleLow = row._titleLow;
+      const secLow = row._secLow;
+      const excerptLow = row._excerptLow;
+      const headings = row.headings;
+      if (!terms.every((t) => row._haystack.includes(t))) continue;
 
       let score = 0;
-      const fullQuery = raw.toLowerCase();
       if (titleLow === fullQuery) score += 120;
       else if (titleLow.startsWith(fullQuery)) score += 90;
       else if (titleLow.includes(fullQuery)) score += 65;
 
       let matchedHeading = null;
       for (const h of headings) {
-        const hl = (h.text || "").toLowerCase();
+        const hl = h._low;
         if (terms.every((t) => hl.includes(t))) {
           matchedHeading = h;
           score += hl === fullQuery ? 80 : 48;
@@ -1708,8 +1855,18 @@ if (search && searchIndexUrl && searchResults) {
     setActiveHit(0);
   };
 
+  let searchTimer = 0;
+  let composing = false;
+  const scheduleSearch = () => {
+    if (composing) return;
+    clearTimeout(searchTimer);
+    if (!search.value.trim()) { renderCrossDocResults(); return; }
+    searchTimer = window.setTimeout(renderCrossDocResults, 80);
+  };
   search.addEventListener("focus", () => { ensureIndex(); }, { once: true });
-  search.addEventListener("input", renderCrossDocResults);
+  search.addEventListener("compositionstart", () => { composing = true; });
+  search.addEventListener("compositionend", () => { composing = false; scheduleSearch(); });
+  search.addEventListener("input", scheduleSearch);
   search.addEventListener("keydown", (e) => {
     if (searchResults.hidden || !hitNodes.length) return;
     if (e.key === "ArrowDown") { e.preventDefault(); setActiveHit(activeHit + 1); }
