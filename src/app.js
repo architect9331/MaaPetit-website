@@ -508,6 +508,7 @@ const toggleThemeFrom = (originEl) => {
       root.dataset.theme = next;
       try { localStorage.setItem("maapetit-theme", next); } catch {}
       syncThemeUI(!usingVT, usingVT);
+      if (!usingVT) redrawStarsNow();
     },
     {
       toDark: next === "dark",
@@ -519,12 +520,31 @@ themeBtns.forEach((btn) => {
   btn.addEventListener("click", () => toggleThemeFrom(btn));
 });
 
-// ---- 3D 纵深星尘 Canvas（48 颗细腻光点，零蜘蛛网连线，后台与 reduced-motion 自动暂停）
+// ---- 视口与滚动缓存（置于星尘块之前避免 TDZ）
+let vwCache = window.innerWidth;
+let vhCache = window.innerHeight;
+let isMobileCache = vwCache <= 680;
+let maxScrollCache = Math.max(1, root.scrollHeight - vhCache);
+let scrollYCache = window.scrollY;
+const refreshViewportMetrics = () => {
+  vwCache = window.innerWidth;
+  vhCache = window.innerHeight;
+  isMobileCache = vwCache <= 680;
+  maxScrollCache = Math.max(1, root.scrollHeight - vhCache);
+};
+if ("ResizeObserver" in window && document.body) {
+  new ResizeObserver(() => {
+    maxScrollCache = Math.max(1, root.scrollHeight - vhCache);
+  }).observe(document.body);
+}
+
+// ---- 3D 纵深星尘 Canvas（48 颗细腻光点，30 FPS + DPR 1 + 滚出首屏/后台/灯箱自动暂停）
 const starCanvas = document.querySelector("[data-starfield]");
 if (starCanvas && !reducedMotion.matches) {
   const ctx = starCanvas.getContext("2d");
   if (ctx) {
     const COUNT = 48;
+    const STAR_FRAME_MS = 31.5;
     const stars = Array.from({ length: COUNT }, (_, i) => ({
       x: (Math.sin(i * 127.1 + 1.3) * 43758.5453 % 1) * 2 - 1,
       y: (Math.sin(i * 269.5 + 4.7) * 43758.5453 % 1) * 2 - 1,
@@ -534,26 +554,10 @@ if (starCanvas && !reducedMotion.matches) {
       vz: 0.00034 + (i % 3) * 0.00012,
       hue: i % 9 === 0 ? "rose" : i % 3 === 0 ? "cyan" : "warm",
     }));
-    let w = 0, h = 0, dpr = 1;
+    let w = 0, h = 0;
     let mx = 0, my = 0, smx = 0, smy = 0;
-    let lastTs = 0;
+    let lastDrawTs = 0;
     let raf = 0;
-    const resize = () => {
-      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-      w = window.innerWidth;
-      h = window.innerHeight;
-      starCanvas.width = Math.round(w * dpr);
-      starCanvas.height = Math.round(h * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    };
-    resize();
-    window.addEventListener("resize", resize, { passive: true });
-    if (finePointer.matches) {
-      window.addEventListener("pointermove", (e) => {
-        mx = (e.clientX / (w || 1) - 0.5) * 2;
-        my = (e.clientY / (h || 1) - 0.5) * 2;
-      }, { passive: true });
-    }
     const renderStars = (step, stepScale = 1) => {
       ctx.clearRect(0, 0, w, h);
       const dark = isDarkTheme();
@@ -586,29 +590,54 @@ if (starCanvas && !reducedMotion.matches) {
       }
       ctx.globalAlpha = 1;
     };
+    const resize = () => {
+      w = window.innerWidth;
+      h = window.innerHeight;
+      starCanvas.width = Math.round(w);
+      starCanvas.height = Math.round(h);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      renderStars(false, 0);
+    };
+    resize();
+    window.addEventListener("resize", resize, { passive: true });
+    if (finePointer.matches) {
+      window.addEventListener("pointermove", (e) => {
+        mx = (e.clientX / (w || 1) - 0.5) * 2;
+        my = (e.clientY / (h || 1) - 0.5) * 2;
+      }, { passive: true });
+    }
+    const isStarsInRange = () => scrollYCache <= vhCache;
     redrawStarsNow = () => renderStars(false, 0);
     const draw = (ts = performance.now()) => {
       raf = 0;
-      if (document.hidden || reducedMotion.matches || lbOpen) return;
-      const dt = lastTs ? Math.min((ts - lastTs) / 1000, 1 / 20) : 1 / 60;
-      lastTs = ts;
+      if (document.hidden || reducedMotion.matches || lbOpen || !isStarsInRange()) {
+        lastDrawTs = 0;
+        return;
+      }
+      if (lastDrawTs && ts - lastDrawTs < STAR_FRAME_MS) {
+        raf = requestAnimationFrame(draw);
+        return;
+      }
+      const dt = lastDrawTs ? Math.min((ts - lastDrawTs) / 1000, 1 / 20) : 1 / 30;
+      lastDrawTs = ts;
       smx += (mx - smx) * (1 - Math.exp(-3.2 * dt));
       smy += (my - smy) * (1 - Math.exp(-3.2 * dt));
       renderStars(true, dt * 60);
       raf = requestAnimationFrame(draw);
     };
     const startStars = () => {
-      if (!raf && !document.hidden && !reducedMotion.matches && !lbOpen) {
-        lastTs = 0;
+      if (!raf && !document.hidden && !reducedMotion.matches && !lbOpen && isStarsInRange()) {
+        lastDrawTs = 0;
         raf = requestAnimationFrame(draw);
       }
     };
     const stopStars = () => {
       if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      lastDrawTs = 0;
     };
-    syncStars = () => (lbOpen || document.hidden ? stopStars() : startStars());
+    syncStars = () => (lbOpen || document.hidden || !isStarsInRange() ? stopStars() : startStars());
     document.addEventListener("visibilitychange", syncStars);
-    startStars();
+    if (isStarsInRange()) startStars();
   }
 }
 
@@ -620,22 +649,6 @@ const backTopRing = backTopBtn?.querySelector("[data-back-top-ring]");
 const backTopCirc = backTopRing ? 2 * Math.PI * Number(backTopRing.getAttribute("r") || 20.1) : 0;
 let backTopHideTimer = 0;
 let syncHeroStage = null;
-let vwCache = window.innerWidth;
-let vhCache = window.innerHeight;
-let isMobileCache = vwCache <= 680;
-let maxScrollCache = Math.max(1, root.scrollHeight - vhCache);
-const refreshViewportMetrics = () => {
-  vwCache = window.innerWidth;
-  vhCache = window.innerHeight;
-  isMobileCache = vwCache <= 680;
-  maxScrollCache = Math.max(1, root.scrollHeight - vhCache);
-};
-if ("ResizeObserver" in window && document.body) {
-  new ResizeObserver(() => {
-    maxScrollCache = Math.max(1, root.scrollHeight - vhCache);
-  }).observe(document.body);
-}
-let scrollYCache = window.scrollY;
 let scrollQueued = false;
 
 const updateScroll = () => {
@@ -662,6 +675,7 @@ const updateScroll = () => {
       backTopRing.style.strokeDashoffset = (backTopCirc * (1 - progress)).toFixed(2);
     }
   }
+  syncStars();
   syncHeroStage?.();
 };
 window.addEventListener("scroll", () => {
@@ -1006,19 +1020,38 @@ if (tripRoot && tripRig && tripCards.length) {
     if (rightCard && inRect(rightCard.getBoundingClientRect(), x, y)) goTo(activeIdx + 1);
   });
 
-  // 60fps GPU 阻尼 3D 透视跟随 + 柔和呼吸微动 + 向下滚动 3D 扇形展散（嵌套 inner 层，零冲突！）
+  // 交互按需 GPU 阻尼 3D 透视跟随 + 向下滚动 3D 扇形展散（阻尼收敛后自动停帧，静止零 GPU 合成开销）
   if (!reducedMotion.matches) {
     const heroEl = document.getElementById("download");
     const auroraBtn = heroEl?.querySelector(".btn-aurora");
+    const ambientBg = document.querySelector(".ambient-bg:not(.ambient-bg--doc)");
     const inners = tripCards.map((c) => ({ card: c, el: c.querySelector(".triptych__inner"), glare: c.querySelector(".triptych__glare") }));
+    const EPS = 0.001;
     let tx = 0, ty = 0, cx = 0, cy = 0, pointerInHero = false, tRaf = 0;
     let heroRect = null, centerRect = null, ptrX = 0, ptrY = 0, ptrDirty = false;
-    invalidateHeroRects = () => { centerRect = null; };
+    let lastP = -1, lastMobile = null, stageDirty = true;
+
+    const isHeroInRange = () => scrollYCache < vhCache * 1.45;
+    const isHeroActive = () => !document.hidden && !reducedMotion.matches && !lbOpen && isHeroInRange();
+    const cancelStageRaf = () => {
+      if (tRaf) { cancelAnimationFrame(tRaf); tRaf = 0; }
+    };
+    const wakeStage = () => {
+      if (!tRaf && isHeroActive()) tRaf = requestAnimationFrame(animateStage);
+    };
+
+    invalidateHeroRects = () => {
+      centerRect = null;
+      stageDirty = true;
+      if (pointerInHero) ptrDirty = true;
+      inners.forEach((it, i) => { if (i !== activeIdx) it.glare?.classList.remove("is-lit"); });
+      wakeStage();
+    };
     const sampleDocRect = (el) => {
       const r = el.getBoundingClientRect();
       return { left: r.left, docTop: r.top + scrollYCache, width: r.width || 1, height: r.height || 1 };
     };
-    window.addEventListener("resize", () => { heroRect = null; centerRect = null; }, { passive: true });
+    window.addEventListener("resize", () => { heroRect = null; centerRect = null; stageDirty = true; }, { passive: true });
 
     if (finePointer.matches && heroEl) {
       heroEl.addEventListener("pointerenter", () => {
@@ -1031,18 +1064,18 @@ if (tripRoot && tripRig && tripCards.length) {
         ptrY = e.clientY;
         pointerInHero = true;
         ptrDirty = true;
+        wakeStage();
       }, { passive: true });
       heroEl.addEventListener("pointerleave", () => {
         tx = 0; ty = 0; pointerInHero = false; ptrDirty = false;
         inners.forEach((it) => it.glare?.classList.remove("is-lit"));
+        wakeStage();
       });
     }
 
-    const isHeroInRange = () => scrollYCache < vhCache * 1.45;
-    const animateStage = (now) => {
+    const animateStage = () => {
       tRaf = 0;
-      // 离开首屏视口较远或打开灯箱时停止续帧，回滚/关闭灯箱时按需唤醒
-      if (document.hidden || reducedMotion.matches || lbOpen || !isHeroInRange()) return;
+      if (!isHeroActive()) return;
       if (ptrDirty && heroEl) {
         ptrDirty = false;
         if (!heroRect) heroRect = sampleDocRect(heroEl);
@@ -1061,12 +1094,13 @@ if (tripRoot && tripRig && tripCards.length) {
       const p = Math.min(1, Math.max(0, scrollYCache / 760));
       cx += (tx - cx) * 0.06;
       cy += (ty - cy) * 0.06;
-      const breatheY = Math.sin(now * 0.00085) * 2;
-      const breatheRotY = Math.cos(now * 0.00058) * (pointerInHero ? 0.2 : 0.55);
-      const rotY = cx * 3.8 + breatheRotY;
+      const settled = Math.abs(tx - cx) < EPS && Math.abs(ty - cy) < EPS;
+      if (settled) { cx = tx; cy = ty; }
+
+      const rotY = cx * 3.8;
       const rotX = -cy * 2.2 + p * 2.8;
       const scale = 1 - p * 0.026;
-      tripRig.style.transform = `translate3d(0, ${(breatheY - p * 10).toFixed(2)}px, ${(-p * 34).toFixed(1)}px) rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg) scale(${scale.toFixed(4)})`;
+      tripRig.style.transform = `translate3d(0, ${(-p * 10).toFixed(2)}px, ${(-p * 34).toFixed(1)}px) rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg) scale(${scale.toFixed(4)})`;
 
       const fanX = (isMobileCache ? 10 : 34) * p;
       const fanRot = (isMobileCache ? 2 : 4.2) * p;
@@ -1082,21 +1116,33 @@ if (tripRoot && tripRig && tripCards.length) {
           el.style.transform = "";
         }
       }
-      tRaf = requestAnimationFrame(animateStage);
+      lastP = p;
+      lastMobile = isMobileCache;
+      stageDirty = false;
+      if (!settled || ptrDirty) tRaf = requestAnimationFrame(animateStage);
     };
-    const startStage = () => {
-      auroraBtn?.classList.remove("is-paused");
-      if (!tRaf && !document.hidden && !reducedMotion.matches && !lbOpen && isHeroInRange()) {
-        tRaf = requestAnimationFrame(animateStage);
+
+    // 视口活跃态独立控制 .btn-aurora / .ambient-bg 暂停，仅在存在视觉变化时按需唤醒 rAF
+    syncHeroStage = () => {
+      const active = isHeroActive();
+      auroraBtn?.classList.toggle("is-paused", !active);
+      ambientBg?.classList.toggle("is-paused", !active);
+      if (!active) {
+        cancelStageRaf();
+        return;
       }
+      const curP = Math.min(1, Math.max(0, scrollYCache / 760));
+      const needsFrame =
+        stageDirty ||
+        ptrDirty ||
+        Math.abs(curP - lastP) > 1e-4 ||
+        lastMobile !== isMobileCache ||
+        Math.abs(tx - cx) >= EPS ||
+        Math.abs(ty - cy) >= EPS;
+      if (needsFrame) wakeStage();
     };
-    const stopStage = () => {
-      auroraBtn?.classList.add("is-paused");
-      if (tRaf) { cancelAnimationFrame(tRaf); tRaf = 0; }
-    };
-    syncHeroStage = () => (!lbOpen && !document.hidden && isHeroInRange() ? startStage() : stopStage());
     document.addEventListener("visibilitychange", syncHeroStage);
-    startStage();
+    syncHeroStage();
   }
 
   applySlots(false);
