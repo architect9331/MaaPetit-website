@@ -1,8 +1,14 @@
+import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { transform as esbuildTransform } from "esbuild";
 import { Marked } from "marked";
+
+const execFileAsync = promisify(execFile);
+const hashBuf = (buf) => createHash("sha256").update(buf).digest("hex").slice(0, 8);
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const source = path.resolve(process.env.MAAPETIT_SOURCE_DIR || path.join(root, ".upstream"));
@@ -186,19 +192,64 @@ function serializeSearchIndex(entries, maxBytes = SEARCH_INDEX_MAX_BYTES) {
   return `${payload}\n`;
 }
 
-async function copyImageAssets(srcDir, dstDir) {
+let sharpMod = undefined;
+async function getSharp() {
+  if (sharpMod !== undefined) return sharpMod;
+  try {
+    sharpMod = (await import("sharp")).default;
+  } catch {
+    sharpMod = null;
+  }
+  return sharpMod;
+}
+
+async function encodeWebpBuffer(srcPath, rawBuf) {
+  const sharp = await getSharp();
+  if (sharp) {
+    return sharp(rawBuf).webp({ quality: 88, effort: 5 }).toBuffer();
+  }
+  try {
+    const { stdout } = await execFileAsync(
+      "python3",
+      [
+        "-c",
+        "import io,sys; from PIL import Image; im=Image.open(sys.argv[1]); b=io.BytesIO(); im.save(b,'WEBP',quality=88,method=5); sys.stdout.buffer.write(b.getvalue())",
+        srcPath,
+      ],
+      { encoding: "buffer", maxBuffer: 20 * 1024 * 1024 },
+    );
+    if (stdout && stdout.length > 0) return stdout;
+  } catch {}
+  return null;
+}
+
+async function processImageAssets(srcDir, dstDir, imageUrlMap, relPrefix = "") {
   for (const entry of await readdir(srcDir, { withFileTypes: true })) {
     const srcPath = path.join(srcDir, entry.name);
-    const dstPath = path.join(dstDir, entry.name);
+    const relOrig = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
     if (entry.isDirectory()) {
-      await mkdir(dstPath, { recursive: true });
-      await copyImageAssets(srcPath, dstPath);
+      await mkdir(path.join(dstDir, entry.name), { recursive: true });
+      await processImageAssets(srcPath, path.join(dstDir, entry.name), imageUrlMap, relOrig);
       continue;
     }
     if (entry.name.toLowerCase() === "icon.png") continue;
-    if (/\.(png|webp|jpg|jpeg|gif|svg)$/i.test(entry.name)) {
-      await cp(srcPath, dstPath);
+    if (!/\.(png|webp|jpg|jpeg|gif|svg)$/i.test(entry.name)) continue;
+
+    const rawBuf = await readFile(srcPath);
+    const parsed = path.posix.parse(entry.name);
+    let outBuf = rawBuf;
+    let outExt = parsed.ext.toLowerCase();
+    if (/\.(png|jpg|jpeg)$/i.test(outExt)) {
+      const webpBuf = await encodeWebpBuffer(srcPath, rawBuf);
+      if (webpBuf && webpBuf.length < rawBuf.length) {
+        outBuf = webpBuf;
+        outExt = ".webp";
+      }
     }
+    const hashedName = `${parsed.name}.${hashBuf(outBuf)}${outExt}`;
+    await writeFile(path.join(dstDir, hashedName), outBuf);
+    const relHashed = relPrefix ? `${relPrefix}/${hashedName}` : hashedName;
+    imageUrlMap.set(`/assets/${relOrig}`, `/assets/${relHashed}`);
   }
 }
 
@@ -238,8 +289,9 @@ const isMultiPage = Boolean(navData && Array.isArray(navData.sections) && navDat
 await rm(output, { recursive: true, force: true });
 await mkdir(path.join(output, "assets"), { recursive: true });
 
-// ---- Self-hosted ultra-light Saira Condensed (only latin-300 & latin-400 woff2)
+// ---- Self-hosted ultra-light Saira Condensed (only latin-300 & latin-400 woff2, inlined CSS)
 let hasWordmarkFont = false;
+let inlineFontCss = "";
 try {
   const sairaDir = path.join(root, "node_modules", "@fontsource", "saira-condensed");
   let fontCss = "";
@@ -254,64 +306,95 @@ try {
       .replace(/url\(\.\/files\//g, "url(/fonts/");
   }
   await cp(path.join(sairaDir, "LICENSE"), path.join(output, "fonts", "LICENSE-saira-condensed.txt"));
-  await writeFile(path.join(output, "fonts", "fonts.css"), fontCss);
+  inlineFontCss = (await esbuildTransform(fontCss, { loader: "css", minify: true })).code.trim();
   hasWordmarkFont = true;
 } catch {
   await rm(path.join(output, "fonts"), { recursive: true, force: true });
 }
 
-// ---- Release snapshot (live GitHub API -> cached release.json -> upstream.json)
+// ---- Process & content-hash static assets (CSS, JS, WebP screenshots, favicon/icon)
+const imageUrlMap = new Map();
+await processImageAssets(path.join(source, "docs", "images"), path.join(output, "assets"), imageUrlMap);
+
+const rawStyles = await readFile(path.join(root, "src", "styles.css"), "utf8");
+const minStyles = (await esbuildTransform(rawStyles, { loader: "css", minify: true })).code;
+const stylesFile = `styles.${hashBuf(minStyles)}.css`;
+await writeFile(path.join(output, "assets", stylesFile), minStyles);
+const stylesUrl = `/assets/${stylesFile}`;
+
+const rawApp = await readFile(path.join(root, "src", "app.js"), "utf8");
+const minApp = (await esbuildTransform(rawApp, { loader: "js", minify: true, target: ["es2020"] })).code;
+const appFile = `app.${hashBuf(minApp)}.js`;
+await writeFile(path.join(output, "assets", appFile), minApp);
+const appUrl = `/assets/${appFile}`;
+
+const iconBuf = await readFile(path.join(source, "resource", "icon.png"));
+const ogIconFile = `icon.${hashBuf(iconBuf)}.png`;
+await writeFile(path.join(output, "assets", ogIconFile), iconBuf);
+const ogIconUrl = `/assets/${ogIconFile}`;
+
+const faviconBuf = await readFile(path.join(source, "client", "public", "favicon.png")).catch(() => iconBuf);
+const faviconFile = `favicon.${hashBuf(faviconBuf)}.png`;
+await writeFile(path.join(output, "assets", faviconFile), faviconBuf);
+const faviconUrl = `/assets/${faviconFile}`;
+
+// ---- Release & repo snapshot (live GitHub API -> cached release.json -> upstream.json)
 let snapshot = null;
 let notesHtml = "";
-try {
+let stargazersCount = Number(cachedSnapshot?.stargazers_count) || 0;
+{
   const headers = { Accept: "application/vnd.github+json", "User-Agent": "MaaPetit-website" };
   if (process.env.GH_TOKEN) headers.Authorization = `Bearer ${process.env.GH_TOKEN}`;
-  const response = await fetch(`${repo.replace("github.com", "api.github.com/repos")}/releases?per_page=10`, {
-    headers,
-    signal: AbortSignal.timeout(15000),
-  });
-  if (!response.ok) throw new Error(`GitHub returned ${response.status}`);
-  const release = (await response.json()).find(
-    (item) => !item.draft && item.assets.some((asset) => assetPattern.test(asset.name)),
-  );
-  if (release) {
-    const asset = release.assets.find((item) => assetPattern.test(item.name));
-    snapshot = {
-      tag_name: release.tag_name,
-      published_at: release.published_at,
-      html_url: release.html_url,
-      body: release.body || "",
-      assets: [{ name: asset.name, size: asset.size, browser_download_url: asset.browser_download_url }],
-    };
-    notesHtml = renderReleaseNotes(snapshot.body);
+  const apiBase = repo.replace("github.com", "api.github.com/repos");
+  const [relSettled, repoSettled] = await Promise.allSettled([
+    fetch(`${apiBase}/releases?per_page=10`, { headers, signal: AbortSignal.timeout(15000) }).then((r) => {
+      if (!r.ok) throw new Error(`GitHub releases returned ${r.status}`);
+      return r.json();
+    }),
+    fetch(apiBase, { headers, signal: AbortSignal.timeout(15000) }).then((r) => {
+      if (!r.ok) throw new Error(`GitHub repo returned ${r.status}`);
+      return r.json();
+    }),
+  ]);
+  if (repoSettled.status === "fulfilled" && Number(repoSettled.value?.stargazers_count) > 0) {
+    stargazersCount = Number(repoSettled.value.stargazers_count);
+  } else if (repoSettled.status === "rejected") {
+    console.warn(`Star count unavailable; keeping fallback: ${repoSettled.reason?.message || repoSettled.reason}`);
   }
-} catch (error) {
-  console.warn(`Release snapshot unavailable; trying local fallback: ${error.message}`);
-  if (cachedSnapshot?.tag_name && cachedSnapshot?.assets?.[0]?.browser_download_url) {
-    snapshot = cachedSnapshot;
-    notesHtml = renderReleaseNotes(cachedSnapshot.body || "");
-  } else if (upstreamMeta?.release) {
-    snapshot = {
-      tag_name: upstreamMeta.release,
-      published_at: "",
-      html_url: `${releasesUrl}/tag/${encodeURIComponent(upstreamMeta.release)}`,
-      body: "",
-      assets: [],
-    };
+  if (relSettled.status === "fulfilled") {
+    const release = relSettled.value.find(
+      (item) => !item.draft && item.assets.some((asset) => assetPattern.test(asset.name)),
+    );
+    if (release) {
+      const asset = release.assets.find((item) => assetPattern.test(item.name));
+      snapshot = {
+        tag_name: release.tag_name,
+        published_at: release.published_at,
+        html_url: release.html_url,
+        body: release.body || "",
+        stargazers_count: stargazersCount,
+        assets: [{ name: asset.name, size: asset.size, browser_download_url: asset.browser_download_url }],
+      };
+      notesHtml = renderReleaseNotes(snapshot.body);
+    }
+  } else {
+    console.warn(`Release snapshot unavailable; trying local fallback: ${relSettled.reason?.message || relSettled.reason}`);
+    if (cachedSnapshot?.tag_name && cachedSnapshot?.assets?.[0]?.browser_download_url) {
+      snapshot = { ...cachedSnapshot, stargazers_count: stargazersCount };
+      notesHtml = renderReleaseNotes(cachedSnapshot.body || "");
+    } else if (upstreamMeta?.release) {
+      snapshot = {
+        tag_name: upstreamMeta.release,
+        published_at: "",
+        html_url: `${releasesUrl}/tag/${encodeURIComponent(upstreamMeta.release)}`,
+        body: "",
+        stargazers_count: stargazersCount,
+        assets: [],
+      };
+    }
   }
 }
 await writeFile(path.join(output, "release.json"), `${JSON.stringify(snapshot || {}, null, 2)}\n`);
-
-// ---- Content-hash cache buster
-const hashFiles = [
-  path.join(source, "resource", "icon.png"),
-  path.join(root, "src", "icons.svg"),
-  path.join(root, "src", "styles.css"),
-  path.join(root, "src", "app.js"),
-];
-const assetHasher = createHash("sha256");
-for (const file of hashFiles) assetHasher.update(await readFile(file));
-const assetVer = assetHasher.digest("hex").slice(0, 8);
 
 // ---- Shared bilingual chrome
 const COPY = {
@@ -488,7 +571,7 @@ const header = (activePage = "", lang = "zh-CN", opts = {}) => {
   const topChrome = isHome
     ? `<header class="site-header site-header--home" data-site-header>
   <div class="site-header__inner">
-    <a class="brand" href="/" aria-label="${c.homeLabel}"><img src="/assets/icon.png?v=${assetVer}" alt="" width="28" height="28"><span>MaaPetit</span></a>
+    <a class="brand" href="/" aria-label="${c.homeLabel}"><img src="${faviconUrl}" alt="" width="28" height="28"><span>MaaPetit</span></a>
     <nav class="float-nav" aria-label="${c.navLabel}" data-float-nav>
       ${homeFloatLinks}
       <a class="float-nav__dl" href="/#download">${c.download}</a>
@@ -505,7 +588,7 @@ const header = (activePage = "", lang = "zh-CN", opts = {}) => {
 </header>`
     : `<header class="site-header site-header--doc${isMultiPage ? " site-header--wide" : ""}" data-site-header>
   <div class="site-header__inner">
-    <a class="brand" href="/" aria-label="${c.homeLabel}"><img src="/assets/icon.png?v=${assetVer}" alt="" width="26" height="26"><span>MaaPetit</span></a>
+    <a class="brand" href="/" aria-label="${c.homeLabel}"><img src="${faviconUrl}" alt="" width="26" height="26"><span>MaaPetit</span></a>
     <nav class="doc-nav" aria-label="${c.navLabel}">${docNavLinks}</nav>
     <div class="site-header__actions">
       <a class="glass-circle doc-nav__gh" href="${repo}" target="_blank" rel="noopener noreferrer" aria-label="${c.githubLabel}"><svg aria-hidden="true"><use href="#i-github"></use></svg></a>
@@ -527,7 +610,7 @@ ${topChrome}
 <div class="overlay-backdrop" data-drawer-backdrop hidden></div>
 <aside class="drawer" id="mobile-drawer" role="dialog" aria-modal="true" aria-label="${c.drawerLabel}" data-drawer hidden>
   <div class="drawer__head">
-    <a class="brand" href="/"><img src="/assets/icon.png?v=${assetVer}" alt="" width="24" height="24"><span>MaaPetit</span></a>
+    <a class="brand" href="/"><img src="${faviconUrl}" alt="" width="24" height="24"><span>MaaPetit</span></a>
     <button class="glass-circle" type="button" data-drawer-close aria-label="${c.menuClose}"><svg aria-hidden="true"><use href="#i-close"></use></svg></button>
   </div>
   <nav class="drawer__nav" aria-label="${c.drawerLabel}">
@@ -569,7 +652,7 @@ const footer = (lang = "zh-CN") => {
   return `<footer class="site-footer">
   <div class="wrap site-footer__grid">
     <div class="site-footer__brand">
-      <a class="brand" href="/"><img src="/assets/icon.png?v=${assetVer}" alt="" width="24" height="24"><span>MaaPetit</span></a>
+      <a class="brand" href="/"><img src="${faviconUrl}" alt="" width="24" height="24"><span>MaaPetit</span></a>
       <p>${c.tagline}</p>
     </div>
     <nav aria-label="${c.projectTitle}"><h2>${c.projectTitle}</h2><a href="${repo}" target="_blank" rel="noopener noreferrer">${c.source}</a><a href="${releasesUrl}" target="_blank" rel="noopener noreferrer">${c.releases}</a><a href="${repo}/issues" target="_blank" rel="noopener noreferrer">${c.issues}</a>${projectDocLinks}</nav>
@@ -612,8 +695,9 @@ const overlays = (lang = "zh-CN", includeBackTop = false) => {
 const antiFlash = `(function(){try{var d=document.documentElement,t=localStorage.getItem('maapetit-theme');if(t==='light'||t==='dark')d.dataset.theme=t}catch(e){}document.documentElement.classList.add('js')})()`;
 
 const fontLinks = hasWordmarkFont
-  ? `<link rel="preload" href="/fonts/saira-condensed-latin-300-normal.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/fonts/fonts.css">`
+  ? `<link rel="preload" href="/fonts/saira-condensed-latin-300-normal.woff2" as="font" type="font/woff2" crossorigin><style>${inlineFontCss}</style>`
   : "";
+const heroLcpUrl = imageUrlMap.get("/assets/overview-dark.png") || "/assets/overview-dark.png";
 
 const shell = (title, description, url, body, activePage = "", lang = "zh-CN", opts = {}) => `<!doctype html>
 <html lang="${lang}" data-theme="dark">
@@ -622,10 +706,10 @@ const shell = (title, description, url, body, activePage = "", lang = "zh-CN", o
 <title>${escapeHtml(title)}</title><meta name="description" content="${escapeHtml(description)}">
 <meta name="theme-color" content="#0b0c10">
 <meta property="og:title" content="${escapeHtml(title)}"><meta property="og:description" content="${escapeHtml(description)}">
-<meta property="og:image" content="${siteOrigin}/assets/icon.png?v=${assetVer}"><meta property="og:url" content="${siteOrigin}${url}">
-<link rel="canonical" href="${siteOrigin}${url}"><link rel="icon" href="/assets/favicon.png?v=${assetVer}" type="image/png"><link rel="apple-touch-icon" href="/assets/icon.png?v=${assetVer}">
+<meta property="og:image" content="${siteOrigin}${ogIconUrl}"><meta property="og:url" content="${siteOrigin}${url}">
+<link rel="canonical" href="${siteOrigin}${url}"><link rel="icon" href="${faviconUrl}" type="image/png"><link rel="apple-touch-icon" href="${ogIconUrl}">
 <script>${antiFlash}</script>
-${fontLinks}<link rel="stylesheet" href="/styles.css?v=${assetVer}"><script src="/app.js?v=${assetVer}" defer></script>
+${activePage === "home" ? `<link rel="preload" as="image" href="${heroLcpUrl}" fetchpriority="high">` : ""}${fontLinks}<link rel="stylesheet" href="${stylesUrl}"><script src="${appUrl}" defer></script>
 </head>
 <body class="${activePage === "home" ? "page-home" : "page-doc"}">${icons}${ambientLayer(activePage === "home")}${header(activePage, lang, opts)}${body}${footer(lang)}${overlays(lang, activePage === "home" || activePage === "manual")}</body>
 </html>`;
@@ -709,12 +793,13 @@ function renderMarkdownDoc(raw, { lang, currentRepoRel, fileToUrl }) {
           if (resolved === null) return escapeHtml(text || "");
           const imgMatch = resolved.match(/^docs\/images\/(.+)$/i);
           if (imgMatch) {
-            imgHref = `/assets/${imgMatch[1]}${queryPart}`;
+            const origAsset = `/assets/${imgMatch[1]}`;
+            imgHref = `${imageUrlMap.get(origAsset) || origAsset}${queryPart}`;
           } else if (resolved) {
             imgHref = `${repo}/raw/main/${resolved}${queryPart}`;
           }
         }
-        const isDarkShot = /(?:^|\/)overview-dark\.png(?:[?#].*)?$/i.test(imgHref);
+        const isDarkShot = /(?:^|\/)overview-dark(?:\.[0-9a-f]{8})?\.(?:png|webp)(?:[?#].*)?$/i.test(imgHref);
         const lightAttr = isDarkShot ? "" : " data-light-capture";
         const safeHref = escapeHtml(imgHref);
         const safeText = escapeHtml(text || "");
@@ -742,17 +827,21 @@ const dateText = snapshot?.published_at
 const dlSub = [snapshot?.tag_name || "最新版本", sizeText].filter(Boolean).join(" · ");
 
 let homeBody = (await readFile(path.join(root, "src", "home.html"), "utf8"))
-  .replaceAll("{{ASSET_VER}}", assetVer)
   .replaceAll("{{DOWNLOAD_URL}}", escapeHtml(primaryAsset?.browser_download_url || releasesUrl))
   .replaceAll("{{VERSION}}", escapeHtml(snapshot?.tag_name || "最新版本"))
   .replaceAll("{{RELEASE_SIZE}}", escapeHtml(sizeText))
   .replaceAll("{{RELEASE_DATE}}", escapeHtml(dateText))
   .replaceAll("{{DL_SUB}}", escapeHtml(dlSub))
   .replaceAll("{{RELEASE_URL}}", escapeHtml(snapshot?.html_url || releasesUrl))
+  .replaceAll("{{STARS_DOCK}}", stargazersCount > 0 ? ` ★ ${stargazersCount}` : "")
+  .replaceAll("{{STARS_CARD}}", stargazersCount > 0 ? ` · ★ ${stargazersCount}` : "")
   .replaceAll(
     "{{RELEASE_NOTES}}",
     notesHtml || `<p>查看 <a href="${releasesUrl}" target="_blank" rel="noopener noreferrer">GitHub 发行版</a> 了解最新改动。</p>`,
   );
+for (const [origUrl, hashedUrl] of imageUrlMap.entries()) {
+  homeBody = homeBody.replaceAll(origUrl, hashedUrl);
+}
 
 if (!isMultiPage) {
   // 旧版本 .upstream 无 nav.json 时自动把首页新文档路由回退到单页手册，避免 404
@@ -862,7 +951,8 @@ if (isMultiPage) {
     const lang = locMeta.htmlLang || (locale === "en-us" ? "en" : "zh-CN");
     const c = getCopy(lang);
     const prefix = locMeta.urlPrefix.replace(/\/+$/, "");
-    const searchUrl = `/docs/search-${locale === "en-us" ? "en" : "zh"}.json?v=${assetVer}`;
+    const searchPlaceholder = `__SEARCH_INDEX_URL_${locale}__`;
+    const searchUrl = searchPlaceholder;
 
     // 按 nav.json 顺序展平阅读序列（含语言总览页）
     const orderedPages = [
@@ -1026,7 +1116,14 @@ if (isMultiPage) {
 
     const indexJson = serializeSearchIndex(searchEntries);
     const indexName = `search-${locale === "en-us" ? "en" : "zh"}.json`;
-    await writeFile(path.join(output, "docs", indexName), indexJson);
+    const hashedIndexFile = `search-${locale === "en-us" ? "en" : "zh"}.${hashBuf(indexJson)}.json`;
+    await writeFile(path.join(output, "assets", hashedIndexFile), indexJson);
+    const finalSearchUrl = `/assets/${hashedIndexFile}`;
+    for (const page of orderedPages) {
+      const outPath = urlToOutPath(slugToUrl(prefix, page.slug));
+      const htmlText = await readFile(outPath, "utf8");
+      await writeFile(outPath, htmlText.replaceAll(searchPlaceholder, finalSearchUrl));
+    }
     pageCounts[locale] = orderedPages.length;
     indexSizes[indexName] = Buffer.byteLength(indexJson, "utf8");
   }
@@ -1170,13 +1267,10 @@ await writeFile(
   ),
 );
 
-// ---- Static assets
-await cp(path.join(root, "src", "styles.css"), path.join(output, "styles.css"));
-await cp(path.join(root, "src", "app.js"), path.join(output, "app.js"));
-await copyImageAssets(path.join(source, "docs", "images"), path.join(output, "assets"));
-await cp(path.join(source, "resource", "icon.png"), path.join(output, "assets", "icon.png"));
-await cp(path.join(source, "client", "public", "favicon.png"), path.join(output, "assets", "favicon.png")).catch(() =>
-  cp(path.join(source, "resource", "icon.png"), path.join(output, "assets", "favicon.png")),
+// ---- Cloudflare Workers Static Assets _headers (immutable ONLY on content-hashed /assets/* and /fonts/*)
+await writeFile(
+  path.join(output, "_headers"),
+  `/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n\n/fonts/*\n  Cache-Control: public, max-age=31536000, immutable\n`,
 );
 await writeFile(path.join(output, "robots.txt"), `User-agent: *\nAllow: /\nSitemap: ${siteOrigin}/sitemap.xml\n`);
 const sitemapXml = sitemapUrls.map((u) => `<url><loc>${escapeHtml(`${siteOrigin}${u}`)}</loc></url>`).join("");
