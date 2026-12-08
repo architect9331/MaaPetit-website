@@ -203,23 +203,30 @@ async function getSharp() {
   return sharpMod;
 }
 
+let pillowPython = undefined;
 async function encodeWebpBuffer(srcPath, rawBuf) {
   const sharp = await getSharp();
   if (sharp) {
     return sharp(rawBuf).webp({ quality: 88, effort: 5 }).toBuffer();
   }
-  try {
-    const { stdout } = await execFileAsync(
-      "python3",
-      [
-        "-c",
-        "import io,sys; from PIL import Image; im=Image.open(sys.argv[1]); b=io.BytesIO(); im.save(b,'WEBP',quality=88,method=5); sys.stdout.buffer.write(b.getvalue())",
-        srcPath,
-      ],
-      { encoding: "buffer", maxBuffer: 20 * 1024 * 1024 },
-    );
-    if (stdout && stdout.length > 0) return stdout;
-  } catch {}
+  const pyArgs = [
+    "-c",
+    "import io,sys; from PIL import Image; im=Image.open(sys.argv[1]); b=io.BytesIO(); im.save(b,'WEBP',quality=88,method=5); sys.stdout.buffer.write(b.getvalue())",
+    srcPath,
+  ];
+  const candidates = pillowPython !== undefined
+    ? (pillowPython ? [pillowPython] : [])
+    : (process.platform === "win32" ? ["python", "python3"] : ["python3", "python"]);
+  for (const cmd of candidates) {
+    try {
+      const { stdout } = await execFileAsync(cmd, pyArgs, { encoding: "buffer", maxBuffer: 20 * 1024 * 1024 });
+      if (stdout && stdout.length > 0) {
+        pillowPython = cmd;
+        return stdout;
+      }
+    } catch {}
+  }
+  pillowPython = null;
   return null;
 }
 
