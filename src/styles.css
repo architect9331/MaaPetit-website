@@ -586,9 +586,9 @@ img[data-zoomable] { cursor: zoom-in; }
 .btn-aurora__glow {
   position: absolute; inset: -20px -24px; z-index: -1; border-radius: 28px; pointer-events: none;
   background:
-    radial-gradient(ellipse 46% 62% at 22% 48%, rgb(56 189 248 / .72) 0%, rgb(129 140 248 / .36) 46%, transparent 74%),
+    radial-gradient(ellipse 24% 62% at 22% 48%, rgb(56 189 248 / .72) 0%, rgb(129 140 248 / .36) 46%, transparent 74%),
     radial-gradient(ellipse 44% 62% at 52% 52%, rgb(244 114 182 / .66) 0%, rgb(129 140 248 / .28) 48%, transparent 76%),
-    radial-gradient(ellipse 46% 60% at 80% 50%, rgb(52 211 153 / .64) 0%, rgb(251 191 36 / .32) 48%, transparent 76%);
+    radial-gradient(ellipse 24% 60% at 80% 50%, rgb(52 211 153 / .64) 0%, rgb(251 191 36 / .32) 48%, transparent 76%);
   opacity: var(--aurora-glow-op);
   transform: scale(.96);
   transition: opacity .24s var(--ease-out), transform .24s var(--ease-out);
