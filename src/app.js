@@ -209,8 +209,8 @@ const mountFxCanvas = (w, h) => {
 // ---- 从点击处向外扩散的径向过渡（百分比 circle() + 同源窄环带 Canvas）
 const runThemeFxRadial = (originEl, mutate, { toDark, duration, seq, onDone }) => {
   const { x, y, vw, vh } = getOriginPoint(originEl);
-  const oldAccent = readCssVar("--accent", toDark ? "#15669c" : "#6ec0ff");
-  const oldInk = toDark ? "#475569" : "#dbeafe";
+  const oldAccent = readCssVar("--accent", toDark ? "#2D82B7" : "#F5CF61");
+  const oldInk = toDark ? "#685544" : "#F7F2E6";
   let newAccent = oldAccent;
 
   let canvasW = vw;
@@ -220,15 +220,17 @@ const runThemeFxRadial = (originEl, mutate, { toDark, duration, seq, onDone }) =
   let rafId = 0;
   let stopped = false;
   let clipAnim = null;
-  const stopCanvas = () => {
+  const stopCanvas = (cancelClip = true) => {
     stopped = true;
     if (rafId) cancelAnimationFrame(rafId);
     rafId = 0;
-    try { clipAnim?.cancel(); } catch {}
+    if (cancelClip) {
+      try { clipAnim?.cancel(); } catch {}
+    }
     clipAnim = null;
     canvas.remove();
   };
-  activeOverlayCleanup = stopCanvas;
+  activeOverlayCleanup = () => stopCanvas(true);
 
   const paintRing = (radius, fade, t) => {
     if (!ctx) return;
@@ -240,9 +242,9 @@ const runThemeFxRadial = (originEl, mutate, { toDark, duration, seq, onDone }) =
     const outerR = radius + bandW;
     const g = ctx.createRadialGradient(x, y, innerR, x, y, outerR);
     g.addColorStop(0, "transparent");
-    g.addColorStop(0.38, toDark ? "rgba(110,192,255,0.12)" : "rgba(253,230,138,0.18)");
-    g.addColorStop(0.5, toDark ? "rgba(224,242,254,0.58)" : "rgba(255,250,235,0.72)");
-    g.addColorStop(0.62, toDark ? "rgba(177,151,252,0.13)" : "rgba(110,192,255,0.15)");
+    g.addColorStop(0.38, toDark ? "rgba(110,200,245,0.14)" : "rgba(252,227,157,0.22)");
+    g.addColorStop(0.5, toDark ? "rgba(245,207,97,0.58)" : "rgba(255,250,235,0.74)");
+    g.addColorStop(0.62, toDark ? "rgba(126,217,138,0.14)" : "rgba(110,200,245,0.16)");
     g.addColorStop(1, "transparent");
     ctx.globalAlpha = fade * 0.88;
     ctx.fillStyle = g;
@@ -287,11 +289,11 @@ const runThemeFxRadial = (originEl, mutate, { toDark, duration, seq, onDone }) =
   try {
     root.style.setProperty("--vt-x", `${((x / vw) * 100).toFixed(3)}%`);
     root.style.setProperty("--vt-y", `${((y / vh) * 100).toFixed(3)}%`);
+    root.classList.add("vt-pending-c");
     const vt = document.startViewTransition(() => {
       if (seq !== vtSeq || stopped) return;
-      root.classList.add("vt-pending-c");
       snapMutate(mutate, true);
-      newAccent = readCssVar("--accent", toDark ? "#6ec0ff" : "#15669c");
+      newAccent = readCssVar("--accent", toDark ? "#F5CF61" : "#2D82B7");
       document.body.append(canvas);
     });
     activeVT = vt;
@@ -325,6 +327,7 @@ const runThemeFxRadial = (originEl, mutate, { toDark, duration, seq, onDone }) =
           fill: "both",
           pseudoElement: "::view-transition-new(root)",
         });
+        root.classList.remove("vt-pending-c");
         const t0 = performance.now();
         const renderAt = (t) => {
           const r = maxR * easeInOutQuad(t);
@@ -345,14 +348,16 @@ const runThemeFxRadial = (originEl, mutate, { toDark, duration, seq, onDone }) =
 
     vt.finished.finally(() => {
       if (seq !== vtSeq) return;
-      stopCanvas();
+      stopCanvas(false);
       activeOverlayCleanup = null;
       activeVT = null;
-      clearVtRootState();
+      requestAnimationFrame(() => {
+        if (seq === vtSeq) clearVtRootState();
+      });
       onDone?.(true);
     });
   } catch {
-    stopCanvas();
+    stopCanvas(true);
     clearVtRootState();
     runFallback(() => mutate(false));
     onDone?.(false);
@@ -445,10 +450,23 @@ const swapImageSoft = (img, nextSrc, nextAlt, isLightCapture, instant = false) =
   if (img.complete) done();
 };
 
-// ---- 深浅主题切换（目标值同步翻转防双击竞态）
+// ---- 深浅主题切换（自动跟随浏览器 prefers-color-scheme，支持手动切换与实时监听）
+const colorSchemeQuery = matchMedia("(prefers-color-scheme: dark)");
+const getSystemTheme = () => (colorSchemeQuery.matches ? "dark" : "light");
+const getSavedTheme = () => {
+  try {
+    const t = localStorage.getItem("maapetit-theme");
+    return t === "light" || t === "dark" ? t : null;
+  } catch {
+    return null;
+  }
+};
+const initialTheme = getSavedTheme() || getSystemTheme();
+if (root.dataset.theme !== initialTheme) root.dataset.theme = initialTheme;
+
 const themeBtns = [...document.querySelectorAll("[data-theme-toggle]")];
 const themeMeta = document.querySelector('meta[name="theme-color"]');
-let targetTheme = isDarkTheme() ? "dark" : "light";
+let targetTheme = initialTheme;
 let syncOverviewCard = () => {};
 
 const buildCelestialIcon = (idx, initialState) => {
@@ -482,7 +500,7 @@ const triggerIconSwap = (svg) => {
 const syncThemeUI = (animateIcons = false, instantImg = false) => {
   const dark = isDarkTheme();
   const nextState = dark ? "sun" : "moon";
-  themeMeta?.setAttribute("content", dark ? "#0b0c10" : "#f4f5f8");
+  themeMeta?.setAttribute("content", dark ? "#151F30" : "#FAF5EA");
   themeBtns.forEach((btn) => {
     btn.setAttribute("aria-pressed", String(dark));
     if (btn.classList.contains("glass-circle")) {
@@ -506,7 +524,10 @@ const toggleThemeFrom = (originEl) => {
     originEl,
     (usingVT) => {
       root.dataset.theme = next;
-      try { localStorage.setItem("maapetit-theme", next); } catch {}
+      try {
+        if (next === getSystemTheme()) localStorage.removeItem("maapetit-theme");
+        else localStorage.setItem("maapetit-theme", next);
+      } catch {}
       syncThemeUI(!usingVT, usingVT);
       if (!usingVT) redrawStarsNow();
     },
@@ -519,6 +540,33 @@ const toggleThemeFrom = (originEl) => {
 themeBtns.forEach((btn) => {
   btn.addEventListener("click", () => toggleThemeFrom(btn));
 });
+
+const onSystemThemeChange = (e) => {
+  const next = e.matches ? "dark" : "light";
+  try { localStorage.removeItem("maapetit-theme"); } catch {}
+  if (targetTheme === next && root.dataset.theme === next) return;
+  targetTheme = next;
+  if (document.hidden || reducedMotion.matches) {
+    root.dataset.theme = next;
+    syncThemeUI(false, true);
+    redrawStarsNow();
+    return;
+  }
+  withThemeTransition(
+    themeBtns[0] || null,
+    (usingVT) => {
+      root.dataset.theme = next;
+      syncThemeUI(!usingVT, usingVT);
+      if (!usingVT) redrawStarsNow();
+    },
+    { toDark: next === "dark" },
+  );
+};
+if (typeof colorSchemeQuery.addEventListener === "function") {
+  colorSchemeQuery.addEventListener("change", onSystemThemeChange);
+} else if (typeof colorSchemeQuery.addListener === "function") {
+  colorSchemeQuery.addListener(onSystemThemeChange);
+}
 
 // ---- 视口与滚动缓存（置于星尘块之前避免 TDZ）
 let vwCache = window.innerWidth;
@@ -552,7 +600,8 @@ if (starCanvas && !reducedMotion.matches) {
       vx: ((i % 5) - 2) * 0.000045,
       vy: -0.00004 - (i % 4) * 0.000018,
       vz: 0.00034 + (i % 3) * 0.00012,
-      hue: i % 9 === 0 ? "rose" : i % 3 === 0 ? "cyan" : "warm",
+      star: i % 4 === 0,
+      hue: i % 7 === 0 ? "leaf" : i % 3 === 0 ? "sky" : i % 2 === 0 ? "gold" : "cream",
     }));
     let w = 0, h = 0;
     let mx = 0, my = 0, smx = 0, smy = 0;
@@ -562,7 +611,7 @@ if (starCanvas && !reducedMotion.matches) {
       ctx.clearRect(0, 0, w, h);
       const dark = isDarkTheme();
       const hw = w * 0.5, hh = h * 0.5;
-      const alphaBase = dark ? 0.34 : 0.19;
+      const alphaBase = dark ? 0.42 : 0.24;
       for (const s of stars) {
         if (step) {
           s.z -= s.vz * stepScale;
@@ -582,11 +631,15 @@ if (starCanvas && !reducedMotion.matches) {
         const r = 0.65 + depth * 1.35;
         ctx.globalAlpha = alphaBase * Math.sin(depth * Math.PI * 0.85 + 0.15);
         ctx.fillStyle = dark
-          ? (s.hue === "rose" ? "#f4aec4" : s.hue === "cyan" ? "#b0e2ff" : "#f5f6fa")
-          : (s.hue === "rose" ? "#b46080" : "#475569");
-        ctx.beginPath();
-        ctx.arc(px, py, r, 0, Math.PI * 2);
-        ctx.fill();
+          ? (s.hue === "gold" ? "#F5CF61" : s.hue === "sky" ? "#6EC8F5" : s.hue === "leaf" ? "#7ED98A" : "#F7F2E6")
+          : (s.hue === "gold" ? "#E5A924" : s.hue === "sky" ? "#2D82B7" : s.hue === "leaf" ? "#4C9A3D" : "#8F7A66");
+        if (s.star && depth > 0.32) {
+          drawFourPointStar(ctx, px, py, r * 1.45);
+        } else {
+          ctx.beginPath();
+          ctx.arc(px, py, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
       ctx.globalAlpha = 1;
     };
@@ -1359,6 +1412,24 @@ if (assistDemo) {
       syncAssist();
     });
   });
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "F9" || e.ctrlKey || e.metaKey || e.altKey || lbOpen || drawerOpen || tocOpen) return;
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "") || document.activeElement?.isContentEditable) return;
+    e.preventDefault();
+    master?.click();
+  });
+  if ("IntersectionObserver" in window && !reducedMotion.matches) {
+    let assistInView = false;
+    const syncAssistAnim = () => {
+      assistDemo.classList.toggle("is-offscreen", !assistInView || document.hidden);
+    };
+    assistDemo.classList.add("is-offscreen");
+    new IntersectionObserver((entries) => {
+      assistInView = entries.some((entry) => entry.isIntersecting);
+      syncAssistAnim();
+    }, { rootMargin: "80px 0px" }).observe(assistDemo);
+    document.addEventListener("visibilitychange", syncAssistAnim);
+  }
 }
 
 // ---- 平滑 FAQ 手风琴
