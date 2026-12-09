@@ -276,7 +276,7 @@ async function writeRedirectPage({ outPath, canonicalUrl, fallbackUrl, lang, tit
 <link rel="canonical" href="${escapeHtml(canonicalUrl)}">
 <script>${script}</script>
 <meta http-equiv="refresh" content="0;url=${escapeHtml(fallbackUrl)}">
-<style>body{margin:0;min-height:100vh;display:grid;place-items:center;font:15px/1.6 system-ui,-apple-system,sans-serif;background:#0b0c10;color:#e5e9f2}a{color:#6ec0ff;text-decoration:none;border-bottom:1px solid currentColor}@media(prefers-color-scheme:light){body{background:#f4f5f8;color:#0f172a}a{color:#15669c}}</style>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;font:15px/1.6 system-ui,-apple-system,sans-serif;background:#151F30;color:#F7F2E6}a{color:#F5CF61;text-decoration:none;border-bottom:1px solid currentColor}@media(prefers-color-scheme:light){body{background:#FAF5EA;color:#3D2E22}a{color:#2D82B7}}</style>
 </head>
 <body>
 <main style="text-align:center;padding:24px"><p>${escapeHtml(heading)}</p><p><a href="${escapeHtml(fallbackUrl)}">${escapeHtml(linkText)}</a></p><noscript><p><a href="${escapeHtml(fallbackUrl)}">${escapeHtml(canonicalUrl)}</a></p></noscript></main>
@@ -295,29 +295,6 @@ const isMultiPage = Boolean(navData && Array.isArray(navData.sections) && navDat
 
 await rm(output, { recursive: true, force: true });
 await mkdir(path.join(output, "assets"), { recursive: true });
-
-// ---- Self-hosted ultra-light Saira Condensed (only latin-300 & latin-400 woff2, inlined CSS)
-let hasWordmarkFont = false;
-let inlineFontCss = "";
-try {
-  const sairaDir = path.join(root, "node_modules", "@fontsource", "saira-condensed");
-  let fontCss = "";
-  await mkdir(path.join(output, "fonts"), { recursive: true });
-  for (const sheet of ["latin-300.css", "latin-400.css"]) {
-    const css = await readFile(path.join(sairaDir, sheet), "utf8");
-    for (const [, file] of css.matchAll(/url\(\.\/files\/([^)]+\.woff2)\)/g)) {
-      await cp(path.join(sairaDir, "files", file), path.join(output, "fonts", file));
-    }
-    fontCss += css
-      .replace(/,\s*url\(\.\/files\/[^)]+\.woff\)\s*format\('woff'\)/g, "")
-      .replace(/url\(\.\/files\//g, "url(/fonts/");
-  }
-  await cp(path.join(sairaDir, "LICENSE"), path.join(output, "fonts", "LICENSE-saira-condensed.txt"));
-  inlineFontCss = (await esbuildTransform(fontCss, { loader: "css", minify: true })).code.trim();
-  hasWordmarkFont = true;
-} catch {
-  await rm(path.join(output, "fonts"), { recursive: true, force: true });
-}
 
 // ---- Process & content-hash static assets (CSS, JS, WebP screenshots, favicon/icon)
 const imageUrlMap = new Map();
@@ -698,12 +675,9 @@ const overlays = (lang = "zh-CN", includeBackTop = false) => {
 </div>`;
 };
 
-// 默认深色主题（仅当用户显式保存 light/dark 时覆盖），严格白名单校验防脏数据污染
-const antiFlash = `(function(){try{var d=document.documentElement,t=localStorage.getItem('maapetit-theme');if(t==='light'||t==='dark')d.dataset.theme=t}catch(e){}document.documentElement.classList.add('js')})()`;
+// 默认跟随浏览器 prefers-color-scheme（用户显式保存 light/dark 时优先使用），同步更新 theme-color 避免浅色首屏闪屏
+const antiFlash = `(function(){var d=document.documentElement,t='';try{var s=localStorage.getItem('maapetit-theme');if(s==='light'||s==='dark')t=s}catch(e){}if(!t){try{t=window.matchMedia?(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):'dark'}catch(e){t='dark'}}d.dataset.theme=t;var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',t==='light'?'#FAF5EA':'#151F30');d.classList.add('js')})()`;
 
-const fontLinks = hasWordmarkFont
-  ? `<link rel="preload" href="/fonts/saira-condensed-latin-300-normal.woff2" as="font" type="font/woff2" crossorigin><style>${inlineFontCss}</style>`
-  : "";
 const heroLcpUrl = imageUrlMap.get("/assets/overview-dark.png") || "/assets/overview-dark.png";
 
 const shell = (title, description, url, body, activePage = "", lang = "zh-CN", opts = {}) => `<!doctype html>
@@ -711,12 +685,12 @@ const shell = (title, description, url, body, activePage = "", lang = "zh-CN", o
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(title)}</title><meta name="description" content="${escapeHtml(description)}">
-<meta name="theme-color" content="#0b0c10">
+<meta name="theme-color" content="#151F30">
 <meta property="og:title" content="${escapeHtml(title)}"><meta property="og:description" content="${escapeHtml(description)}">
 <meta property="og:image" content="${siteOrigin}${ogIconUrl}"><meta property="og:url" content="${siteOrigin}${url}">
 <link rel="canonical" href="${siteOrigin}${url}"><link rel="icon" href="${faviconUrl}" type="image/png"><link rel="apple-touch-icon" href="${ogIconUrl}">
 <script>${antiFlash}</script>
-${activePage === "home" ? `<link rel="preload" as="image" href="${heroLcpUrl}" fetchpriority="high">` : ""}${fontLinks}<link rel="stylesheet" href="${stylesUrl}"><script src="${appUrl}" defer></script>
+${activePage === "home" ? `<link rel="preload" as="image" href="${heroLcpUrl}" fetchpriority="high">` : ""}<link rel="stylesheet" href="${stylesUrl}"><script src="${appUrl}" defer></script>
 </head>
 <body class="${activePage === "home" ? "page-home" : "page-doc"}">${icons}${ambientLayer(activePage === "home")}${header(activePage, lang, opts)}${body}${footer(lang)}${overlays(lang, activePage === "home" || activePage === "manual")}</body>
 </html>`;
@@ -1274,10 +1248,10 @@ await writeFile(
   ),
 );
 
-// ---- Cloudflare Workers Static Assets _headers (immutable ONLY on content-hashed /assets/* and /fonts/*)
+// ---- Cloudflare Workers Static Assets _headers (immutable ONLY on content-hashed /assets/*)
 await writeFile(
   path.join(output, "_headers"),
-  `/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n\n/fonts/*\n  Cache-Control: public, max-age=31536000, immutable\n`,
+  `/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n`,
 );
 await writeFile(path.join(output, "robots.txt"), `User-agent: *\nAllow: /\nSitemap: ${siteOrigin}/sitemap.xml\n`);
 const sitemapXml = sitemapUrls.map((u) => `<url><loc>${escapeHtml(`${siteOrigin}${u}`)}</loc></url>`).join("");
@@ -1314,5 +1288,5 @@ await writeFile(
 );
 await cp(output, path.join(cfDefaultWorker, "assets"), { recursive: true });
 
-console.log(`Built v3 homepage, ${summaryLog}, saira=${hasWordmarkFont} -> ${path.relative(root, output)}`);
+console.log(`Built v3 homepage, ${summaryLog} -> ${path.relative(root, output)}`);
 console.log(`Download: ${snapshot?.tag_name || "GitHub release list"}`);
