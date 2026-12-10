@@ -167,7 +167,7 @@
 html { scroll-behavior: smooth; scroll-padding-top: 92px; -webkit-text-size-adjust: 100%; background: var(--bg); }
 body {
   margin: 0; overflow-x: clip;
-  font: 17px/1.68 var(--font-sans); color: var(--ink); background: var(--bg);
+  font: 17px/1.68 var(--font-sans); color: var(--ink); background: transparent;
   -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
 }
 img, svg { display: block; max-width: 100%; }
