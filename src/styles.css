@@ -882,6 +882,9 @@ h2 { margin-top: 8px; font: 700 clamp(30px, 3.6vw, 44px)/1.18 var(--font-display
 }
 .swiss-grid--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .swiss-grid--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.swiss-grid--community-sub { margin-top: 14px; }
+.swiss-grid--community-sub .contact { padding: 20px 18px; gap: 12px; }
+.swiss-grid--community-sub .contact__hint { min-width: auto; }
 .swiss-cell { display: flex; flex-direction: column; padding: 28px 26px; background: var(--glass); }
 .swiss-cell__icon {
   display: block; flex: none; margin: 0 0 16px; width: 42px; height: 42px; padding: 10px;
