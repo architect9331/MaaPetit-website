@@ -1079,7 +1079,7 @@ a.contact .contact__hint { min-width: 24px; }
 .prose hr { border: 0; border-top: 1px solid var(--line); margin: 2em 0; }
 .prose blockquote { margin: 1.1em 0; padding: 10px 15px; border-left: 2px solid var(--line-strong); background: var(--glass); border-radius: 0 8px 8px 0; }
 .prose-shot { margin: 1.4em 0; padding: 6px; border-radius: 14px; border: 1px solid var(--glass-border); background: var(--glass); }
-.prose-shot img { width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 8px; }
+.prose-shot img { max-width: 100%; height: auto; margin-inline: auto; border-radius: 8px; }
 .prose-shot figcaption { margin-top: 10px; font-size: 13.5px; color: var(--ink-tertiary); text-align: center; }
 .table-scroll { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--glass-border); border-radius: 10px; background: var(--glass); }
 .prose table { width: 100%; font-size: 15.5px; border-collapse: collapse; }
