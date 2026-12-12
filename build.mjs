@@ -230,13 +230,25 @@ async function encodeWebpBuffer(srcPath, rawBuf) {
   return null;
 }
 
-async function processImageAssets(srcDir, dstDir, imageUrlMap, relPrefix = "") {
+/** 读取 PNG 像素尺寸，供 <img> 输出真实宽高、避免非 16:10 插图在加载后跳动。 */
+function readPngSize(buf) {
+  if (buf.length < 24) return null;
+  const signature = buf.readUInt32BE(0);
+  const ihdr = buf.readUInt32BE(4);
+  if (signature !== 0x89504e47 || ihdr !== 0x0d0a1a0a) return null;
+  const width = buf.readUInt32BE(16);
+  const height = buf.readUInt32BE(20);
+  if (!width || !height) return null;
+  return { width, height };
+}
+
+async function processImageAssets(srcDir, dstDir, imageUrlMap, imageSizeMap, relPrefix = "") {
   for (const entry of await readdir(srcDir, { withFileTypes: true })) {
     const srcPath = path.join(srcDir, entry.name);
     const relOrig = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
     if (entry.isDirectory()) {
       await mkdir(path.join(dstDir, entry.name), { recursive: true });
-      await processImageAssets(srcPath, path.join(dstDir, entry.name), imageUrlMap, relOrig);
+      await processImageAssets(srcPath, path.join(dstDir, entry.name), imageUrlMap, imageSizeMap, relOrig);
       continue;
     }
     if (entry.name.toLowerCase() === "icon.png") continue;
@@ -257,6 +269,8 @@ async function processImageAssets(srcDir, dstDir, imageUrlMap, relPrefix = "") {
     await writeFile(path.join(dstDir, hashedName), outBuf);
     const relHashed = relPrefix ? `${relPrefix}/${hashedName}` : hashedName;
     imageUrlMap.set(`/assets/${relOrig}`, `/assets/${relHashed}`);
+    const size = readPngSize(rawBuf);
+    if (size) imageSizeMap.set(`/assets/${relOrig}`, size);
   }
 }
 
@@ -298,7 +312,8 @@ await mkdir(path.join(output, "assets"), { recursive: true });
 
 // ---- Process & content-hash static assets (CSS, JS, WebP screenshots, favicon/icon)
 const imageUrlMap = new Map();
-await processImageAssets(path.join(source, "docs", "images"), path.join(output, "assets"), imageUrlMap);
+const imageSizeMap = new Map();
+await processImageAssets(path.join(source, "docs", "images"), path.join(output, "assets"), imageUrlMap, imageSizeMap);
 
 const rawStyles = await readFile(path.join(root, "src", "styles.css"), "utf8");
 const minStyles = (await esbuildTransform(rawStyles, { loader: "css", minify: true })).code;
@@ -768,6 +783,7 @@ function renderMarkdownDoc(raw, { lang, currentRepoRel, fileToUrl }) {
         const trimmed = String(href || "").trim();
         if (isDangerousHref(trimmed) || trimmed.startsWith("//")) return escapeHtml(text || "");
         let imgHref = trimmed;
+        let imgSize = { width: 1440, height: 900 };
         if (trimmed && !/^(?:https?:|\/(?!\/))/i.test(trimmed)) {
           const { pathPart, queryPart } = splitHref(trimmed);
           const resolved = resolveRepoRel(currentRepoRel, pathPart);
@@ -776,6 +792,7 @@ function renderMarkdownDoc(raw, { lang, currentRepoRel, fileToUrl }) {
           if (imgMatch) {
             const origAsset = `/assets/${imgMatch[1]}`;
             imgHref = `${imageUrlMap.get(origAsset) || origAsset}${queryPart}`;
+            imgSize = imageSizeMap.get(origAsset) || imgSize;
           } else if (resolved) {
             imgHref = `${repo}/raw/main/${resolved}${queryPart}`;
           }
@@ -784,7 +801,7 @@ function renderMarkdownDoc(raw, { lang, currentRepoRel, fileToUrl }) {
         const lightAttr = isDarkShot ? "" : " data-light-capture";
         const safeHref = escapeHtml(imgHref);
         const safeText = escapeHtml(text || "");
-        return `<figure class="prose-shot"><img src="${safeHref}" alt="${safeText}" width="1440" height="900" loading="lazy" decoding="async" data-zoomable data-zoom-title="${safeText}" data-zoom-group="manual"${lightAttr}${imgTitle ? ` title="${escapeHtml(imgTitle)}"` : ""}>${safeText ? `<figcaption>${safeText}</figcaption>` : ""}</figure>`;
+        return `<figure class="prose-shot"><img src="${safeHref}" alt="${safeText}" width="${imgSize.width}" height="${imgSize.height}" loading="lazy" decoding="async" data-zoomable data-zoom-title="${safeText}" data-zoom-group="manual"${lightAttr}${imgTitle ? ` title="${escapeHtml(imgTitle)}"` : ""}>${safeText ? `<figcaption>${safeText}</figcaption>` : ""}</figure>`;
       },
       table(token) {
         return `<div class="table-scroll">${parser.Renderer.prototype.table.call(this, token)}</div>`;
