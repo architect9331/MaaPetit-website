@@ -17,7 +17,13 @@ const siteOrigin = "https://maapetit.com";
 const repo = "https://github.com/architect9331/MaaPetit";
 const releasesUrl = `${repo}/releases`;
 const mirrorUrl = "https://mirrorchyan.com/zh/projects?rid=MaaPetit&amp;source=maapetit_website";
-const assetPattern = /^MaaPetit-v.+-win-x86_64\.zip$/;
+const qqChatUrl = "https://qm.qq.com/q/h3XPlRMBYQ";
+const qqDevUrl = "https://qm.qq.com/q/21lY12tVIc";
+const PLATFORM_PATTERNS = {
+  "win-x64": /^MaaPetit-v.+-win-x86_64\.zip$/i,
+  "win-arm64": /^MaaPetit-v.+-win-(?:aarch64|arm64)\.zip$/i,
+};
+const assetPattern = PLATFORM_PATTERNS["win-x64"];
 const SEARCH_INDEX_MAX_BYTES = 118 * 1024;
 
 const escapeHtml = (value) =>
@@ -66,15 +72,17 @@ function renderBlockquote(bodyHtml, lang = "zh-CN") {
   );
   if (!match) return `<blockquote>\n${bodyHtml}</blockquote>\n`;
   const type = match[1].toLowerCase();
+  const isWarn = type === "warning" || type === "caution";
   const labels = ALERT_LABELS[lang === "en" ? "en" : "zh-CN"];
   const label = labels[type] || match[1];
+  const icon = isWarn ? "⚠" : "✦";
   const trimmed = match[2].trim();
   const body = trimmed
     ? /^<(?:p|ul|ol|div|pre|table|blockquote|h[1-6]|hr)\b/i.test(trimmed)
       ? trimmed
       : `<p>${trimmed}`
     : "";
-  return `<div class="callout callout--${type}" role="note"><p class="callout__title"><svg aria-hidden="true"><use href="#i-callout-${type}"></use></svg><span>${escapeHtml(label)}</span></p><div class="callout__body">${body}</div></div>\n`;
+  return `<div class="docs-callout${isWarn ? " warn" : ""}" role="note"><div class="docs-callout-title">${icon} ${escapeHtml(label)}</div><div>${body}</div></div>\n`;
 }
 
 function renderCodeBlock(text, rawLang, copyText, copyLabel) {
@@ -84,7 +92,7 @@ function renderCodeBlock(text, rawLang, copyText, copyLabel) {
     .replace(/[^\w.+-]/g, "");
   const langAttr = langTag ? ` data-lang="${escapeHtml(langTag)}"` : "";
   const codeClass = langTag ? ` class="language-${escapeHtml(langTag)}"` : "";
-  return `<div class="code-block"${langAttr}><div class="code-block__bar"><span class="code-block__lang mono">${escapeHtml(langTag || "text")}</span><button class="code-block__copy" type="button" data-copy-code aria-label="${escapeHtml(copyLabel)}"><svg aria-hidden="true"><use href="#i-copy"></use></svg><span data-copy-label>${escapeHtml(copyText)}</span></button></div><pre><code${codeClass}>${escapeHtml(text)}</code></pre></div>\n`;
+  return `<div class="docs-code-wrap"${langAttr}><div class="docs-code-head"><span>${escapeHtml(langTag || "text")}</span><button class="docs-copy-btn" type="button" data-copy-code aria-label="${escapeHtml(copyLabel)}">${escapeHtml(copyText)}</button></div><pre><code${codeClass}>${escapeHtml(text)}</code></pre></div>\n`;
 }
 
 const RELEASE_TAGS = [
@@ -168,11 +176,11 @@ function urlToOutPath(url) {
 
 function extractPlainExcerpt(html, maxLen = 480) {
   const stripped = html
-    .replace(/<div class="code-block__bar">[\s\S]*?<\/div>/g, " ")
+    .replace(/<div class="docs-code-head">[\s\S]*?<\/div>/g, " ")
     .replace(/<pre>[\s\S]*?<\/pre>/g, " ")
-    .replace(/<figure class="prose-shot">[\s\S]*?<\/figure>/g, " ")
+    .replace(/<figure class="docs-figure">[\s\S]*?<\/figure>/g, " ")
     .replace(/<h1\b[^>]*>[\s\S]*?<\/h1>/gi, " ")
-    .replace(/<a class="heading-anchor"[^>]*>[\s\S]*?<\/a>/g, " ")
+    .replace(/<button class="docs-anchor-btn"[^>]*>[\s\S]*?<\/button>/g, " ")
     .replace(/<[^>]+>/g, " ");
   const text = decodeHtmlEntities(stripped).replace(/\s+/g, " ").trim();
   return text.length > maxLen ? `${text.slice(0, maxLen).trim()}...` : text;
@@ -204,10 +212,14 @@ async function getSharp() {
 }
 
 let pillowPython = undefined;
-async function encodeWebpBuffer(srcPath, rawBuf) {
+async function encodeWebpBuffer(srcPath, rawBuf, { maxDim = 0, quality = 88 } = {}) {
   const sharp = await getSharp();
   if (sharp) {
-    return sharp(rawBuf).webp({ quality: 88, effort: 5 }).toBuffer();
+    let img = sharp(rawBuf);
+    if (maxDim > 0) {
+      img = img.resize({ width: maxDim, height: maxDim, fit: "inside", withoutEnlargement: true });
+    }
+    return img.webp({ quality, effort: 5 }).toBuffer();
   }
   const pyArgs = [
     "-c",
@@ -242,8 +254,14 @@ function readPngSize(buf) {
   return { width, height };
 }
 
-async function processImageAssets(srcDir, dstDir, imageUrlMap, imageSizeMap, relPrefix = "") {
-  for (const entry of await readdir(srcDir, { withFileTypes: true })) {
+async function processImageAssets(srcDir, dstDir, imageUrlMap, imageSizeMap = null, relPrefix = "") {
+  let entries = [];
+  try {
+    entries = await readdir(srcDir, { withFileTypes: true });
+  } catch {
+    return;
+  }
+  for (const entry of entries) {
     const srcPath = path.join(srcDir, entry.name);
     const relOrig = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
     if (entry.isDirectory()) {
@@ -259,7 +277,10 @@ async function processImageAssets(srcDir, dstDir, imageUrlMap, imageSizeMap, rel
     let outBuf = rawBuf;
     let outExt = parsed.ext.toLowerCase();
     if (/\.(png|jpg|jpeg)$/i.test(outExt)) {
-      const webpBuf = await encodeWebpBuffer(srcPath, rawBuf);
+      const isSkySprite = /^(?:constellation|cloud)-/i.test(parsed.name);
+      const isHeroBg = /^hero-bg-/i.test(parsed.name);
+      const webpOpts = isSkySprite ? { maxDim: 760, quality: 84 } : isHeroBg ? { quality: 86 } : { quality: 88 };
+      const webpBuf = await encodeWebpBuffer(srcPath, rawBuf, webpOpts);
       if (webpBuf && webpBuf.length < rawBuf.length) {
         outBuf = webpBuf;
         outExt = ".webp";
@@ -269,8 +290,10 @@ async function processImageAssets(srcDir, dstDir, imageUrlMap, imageSizeMap, rel
     await writeFile(path.join(dstDir, hashedName), outBuf);
     const relHashed = relPrefix ? `${relPrefix}/${hashedName}` : hashedName;
     imageUrlMap.set(`/assets/${relOrig}`, `/assets/${relHashed}`);
-    const size = readPngSize(rawBuf);
-    if (size) imageSizeMap.set(`/assets/${relOrig}`, size);
+    if (imageSizeMap) {
+      const size = readPngSize(rawBuf);
+      if (size) imageSizeMap.set(`/assets/${relOrig}`, size);
+    }
   }
 }
 
@@ -310,10 +333,11 @@ const isMultiPage = Boolean(navData && Array.isArray(navData.sections) && navDat
 await rm(output, { recursive: true, force: true });
 await mkdir(path.join(output, "assets"), { recursive: true });
 
-// ---- Process & content-hash static assets (CSS, JS, WebP screenshots, favicon/icon)
+// ---- Process & content-hash static assets (CSS, JS, WebP screenshots, sky art, favicon/icon)
 const imageUrlMap = new Map();
 const imageSizeMap = new Map();
 await processImageAssets(path.join(source, "docs", "images"), path.join(output, "assets"), imageUrlMap, imageSizeMap);
+await processImageAssets(path.join(root, "src", "assets"), path.join(output, "assets"), imageUrlMap);
 
 const rawStyles = await readFile(path.join(root, "src", "styles.css"), "utf8");
 const minStyles = (await esbuildTransform(rawStyles, { loader: "css", minify: true })).code;
@@ -339,7 +363,6 @@ const faviconUrl = `/assets/${faviconFile}`;
 
 // ---- Release & repo snapshot (live GitHub API -> cached release.json -> upstream.json)
 let snapshot = null;
-let notesHtml = "";
 let stargazersCount = Number(cachedSnapshot?.stargazers_count) || 0;
 {
   const headers = { Accept: "application/vnd.github+json", "User-Agent": "MaaPetit-website" };
@@ -365,22 +388,30 @@ let stargazersCount = Number(cachedSnapshot?.stargazers_count) || 0;
       (item) => !item.draft && item.assets.some((asset) => assetPattern.test(asset.name)),
     );
     if (release) {
-      const asset = release.assets.find((item) => assetPattern.test(item.name));
+      const matchedAssets = [];
+      for (const re of Object.values(PLATFORM_PATTERNS)) {
+        const hit = release.assets.find((item) => re.test(item.name));
+        if (hit) {
+          matchedAssets.push({
+            name: hit.name,
+            size: hit.size,
+            browser_download_url: hit.browser_download_url,
+          });
+        }
+      }
       snapshot = {
         tag_name: release.tag_name,
         published_at: release.published_at,
         html_url: release.html_url,
         body: release.body || "",
         stargazers_count: stargazersCount,
-        assets: [{ name: asset.name, size: asset.size, browser_download_url: asset.browser_download_url }],
+        assets: matchedAssets,
       };
-      notesHtml = renderReleaseNotes(snapshot.body);
     }
   } else {
     console.warn(`Release snapshot unavailable; trying local fallback: ${relSettled.reason?.message || relSettled.reason}`);
     if (cachedSnapshot?.tag_name && cachedSnapshot?.assets?.[0]?.browser_download_url) {
       snapshot = { ...cachedSnapshot, stargazers_count: stargazersCount };
-      notesHtml = renderReleaseNotes(cachedSnapshot.body || "");
     } else if (upstreamMeta?.release) {
       snapshot = {
         tag_name: upstreamMeta.release,
@@ -395,35 +426,37 @@ let stargazersCount = Number(cachedSnapshot?.stargazers_count) || 0;
 }
 await writeFile(path.join(output, "release.json"), `${JSON.stringify(snapshot || {}, null, 2)}\n`);
 
-// ---- Shared bilingual chrome
+const findPlatformUrl = (plat) => {
+  const re = PLATFORM_PATTERNS[plat];
+  const hit = (snapshot?.assets || []).find((a) => re && re.test(a.name));
+  return hit?.browser_download_url || snapshot?.html_url || releasesUrl;
+};
+
+// ---- Shared bilingual chrome (1:1 prototype copy & tokens)
 const COPY = {
   "zh-CN": {
-    skip: "跳到正文",
     home: "首页",
     homeLabel: "MaaPetit 首页",
     navLabel: "主导航",
-    drawerLabel: "移动端导航菜单",
+    docsTabsLabel: "文档分区",
     langLabel: "文档语言",
-    fishing: "钓鱼",
-    workbenches: "工作台",
-    assist: "辅助",
-    start: "上手",
-    news: "更新",
     docs: "文档",
     manual: "使用文档",
     protocol: "协议规范",
     develop: "开发文档",
-    manualShort: "手册",
-    community: "社区",
-    githubLabel: "GitHub 仓库",
-    themeLabel: "切换浅色模式",
-    themeRow: "外观主题",
-    themeDefault: "深色",
+    qqGroup: "QQ 群",
+    qqChatTitle: "交流 QQ 群",
+    qqDevTitle: "开发 QQ 群",
+    qqDevSub: "1136899996 · 需验证",
+    themeLabel: "切换昼夜主题",
+    themeTitle: "切换白昼田园 / 星海夜航",
     menuOpen: "打开导航菜单",
-    menuClose: "关闭导航菜单",
-    download: "下载",
-    downloadFull: "下载 Windows 版",
-    tagline: "基于 MaaFramework 的《星布谷地》开源纯视觉 PC 端小助手。",
+    drawerDocs: "使用文档",
+    drawerHome: "返回官网首页",
+    drawerGithub: "GitHub 仓库",
+    tagline: "基于 MaaFramework 的《星布谷地》开源纯视觉小助手。",
+    credits: "Powered by MaaFramework &amp; MXU · 钓鱼检测思路参考 XXB",
+    communityTitle: "社区交流",
     projectTitle: "项目",
     source: "源码",
     releases: "发行版",
@@ -433,210 +466,257 @@ const COPY = {
     zhDocs: "中文文档",
     linksTitle: "友情链接",
     mirror: "Mirror酱",
-    footerNote: "开源社区项目 · AGPL-3.0-only · 《星布谷地》（Petit Planet）相关游戏内容与商标归其权利方所有。",
-    backTop: "返回顶部",
+    footerNote: "开源社区项目 · AGPL-3.0-only · 《星布谷地》(Petit Planet) 相关游戏内容与商标归其权利方所有。",
+    docsMetaUpdated: "适配《星布谷地》当前版本",
+    docsFootNote: "AGPL-3.0-only · MaaPetit 官方文档",
+    backTop: "回到顶部 ↑",
     tocLabel: "文档目录",
     tocFab: "文档目录",
-    legacyTocFab: "目录",
     tocClose: "关闭目录",
     onThisPage: "本页目录",
     docsRoot: "文档",
     docsOverview: "文档总览",
     breadcrumbLabel: "面包屑导航",
-    searchPlaceholder: "搜索文档",
-    emptySearch: "没有找到相关内容。",
-    clearSearch: "清空搜索",
+    searchTrigger: "搜索文档…",
+    searchLabel: "搜索文档",
+    filterPlaceholder: "筛选目录…",
+    cmdkPlaceholder: "搜索全部文档、功能参数或快捷键…",
+    cmdkSwitch: "切换",
+    cmdkOpen: "打开",
+    emptyFilter: "未找到匹配的目录项",
+    openCmdk: "打开全局搜索 (⌘K)",
+    clearFilter: "清空筛选",
     copyAnchor: "复制章节链接",
     copy: "复制",
     copyCode: "复制代码",
     editOnGithub: "在 GitHub 上编辑此页",
-    prevPage: "上一页",
-    nextPage: "下一页",
-    toggleGroup: "展开或折叠分组",
+    prevPage: "上一篇",
+    nextPage: "下一篇",
+    toggleBranch: "展开或折叠子目录",
     lbTitle: "实机截图",
     lbPrev: "上一张",
     lbNext: "下一张",
-    lbClose: "关闭预览",
   },
   en: {
-    skip: "Skip to content",
     home: "Home",
     homeLabel: "MaaPetit Home",
     navLabel: "Main navigation",
-    drawerLabel: "Mobile navigation",
+    docsTabsLabel: "Documentation sections",
     langLabel: "Documentation language",
-    fishing: "Fishing",
-    workbenches: "Workbenches",
-    assist: "Assist",
-    start: "Start",
-    news: "Changelog",
     docs: "Docs",
     manual: "Manual",
-    protocol: "Protocols",
+    protocol: "Protocol",
     develop: "Develop",
-    manualShort: "Manual",
-    community: "Community",
-    githubLabel: "GitHub Repository",
-    themeLabel: "Switch to light mode",
-    themeRow: "Appearance",
-    themeDefault: "Dark",
+    qqGroup: "QQ Group",
+    qqChatTitle: "Community QQ",
+    qqDevTitle: "Developer QQ",
+    qqDevSub: "1136899996 · Verified",
+    themeLabel: "Toggle day and night theme",
+    themeTitle: "Switch Day Meadow / Starry Night",
     menuOpen: "Open navigation menu",
-    menuClose: "Close navigation menu",
-    download: "Download",
-    downloadFull: "Download for Windows",
+    drawerDocs: "Documentation",
+    drawerHome: "Back to Home",
+    drawerGithub: "GitHub Repository",
     tagline: "Open-source vision-based PC assistant for Petit Planet, powered by MaaFramework.",
+    credits: "Powered by MaaFramework &amp; MXU · Fishing detection inspired by XXB",
+    communityTitle: "Community",
     projectTitle: "Project",
     source: "Source Code",
     releases: "Releases",
-    issues: "Report Issue",
-    zhManual: "Chinese Manual",
+    issues: "Issues",
+    zhManual: "Manual",
     enDocs: "English Docs",
     zhDocs: "中文文档",
     linksTitle: "Links",
     mirror: "MirrorChyan",
     footerNote: "Open-source community project · AGPL-3.0-only · Petit Planet assets and trademarks belong to their respective owners.",
-    backTop: "Back to top",
-    tocLabel: "Navigation",
-    tocFab: "Docs menu",
-    legacyTocFab: "Contents",
+    docsMetaUpdated: "Updated for Petit Planet",
+    docsFootNote: "AGPL-3.0-only · MaaPetit Docs",
+    backTop: "Back to top ↑",
+    tocLabel: "Documentation",
+    tocFab: "Contents",
     tocClose: "Close navigation",
     onThisPage: "On this page",
     docsRoot: "Docs",
     docsOverview: "Overview",
     breadcrumbLabel: "Breadcrumb",
-    searchPlaceholder: "Search docs",
-    emptySearch: "No matching docs found.",
-    clearSearch: "Clear search",
+    searchTrigger: "Search docs…",
+    searchLabel: "Search docs",
+    filterPlaceholder: "Filter sidebar…",
+    cmdkPlaceholder: "Search all docs, options, or shortcuts…",
+    cmdkSwitch: "Navigate",
+    cmdkOpen: "Open",
+    emptyFilter: "No sidebar matches found",
+    openCmdk: "Search all docs (⌘K)",
+    clearFilter: "Clear filter",
     copyAnchor: "Copy section link",
     copy: "Copy",
     copyCode: "Copy code",
-    editOnGithub: "Edit on GitHub",
+    editOnGithub: "Edit this page on GitHub",
     prevPage: "Previous",
     nextPage: "Next",
-    toggleGroup: "Toggle section",
+    toggleBranch: "Toggle subsection",
     lbTitle: "Screenshot",
     lbPrev: "Previous image",
     lbNext: "Next image",
-    lbClose: "Close preview",
   },
 };
 
 const getCopy = (lang) => COPY[lang === "en" ? "en" : "zh-CN"];
-const icons = await readFile(path.join(root, "src", "icons.svg"), "utf8");
-
 const zhPrefix = isMultiPage ? navData.locales["zh-cn"].urlPrefix.replace(/\/+$/, "") : "/manual";
 const enPrefix = isMultiPage ? navData.locales["en-us"].urlPrefix.replace(/\/+$/, "") : "/manual/en";
 
-const ambientLayer = (isHome) => `<div class="ambient-bg${isHome ? "" : " ambient-bg--doc"}" aria-hidden="true">
-  <span class="orb orb--1"></span><span class="orb orb--2"></span><span class="orb orb--3"></span><span class="orb orb--4"></span>
-</div>${isHome ? '<canvas class="starfield" data-starfield aria-hidden="true"></canvas>' : ""}`;
+const DN_SWITCH_HTML = (c) => `<button type="button" class="dn-switch" id="themeToggle" aria-label="${escapeHtml(c.themeLabel)}" title="${escapeHtml(c.themeTitle)}">
+  <svg class="dn-ambient dn-ambient-day" width="72" height="32" viewBox="0 0 72 32" fill="none" aria-hidden="true">
+    <path d="M40.5 22.8H56.5C58.2 22.8 59.5 21.6 59.5 20.0C59.5 18.6 58.4 17.4 57.0 17.3C56.5 15.4 54.8 14.0 52.8 14.0C50.7 14.0 49.0 15.4 48.6 17.3C46.9 17.2 45.4 18.4 45.4 20.0C45.4 21.6 44.0 22.8 40.5 22.8Z" fill="#FFFFFF" fill-opacity="0.88" stroke="rgba(92, 134, 172, 0.26)" stroke-width="0.7"/>
+    <path d="M53.0 12.2H61.8C62.9 12.2 63.8 11.4 63.8 10.4C63.8 9.4 63.0 8.7 62.0 8.6C61.6 7.4 60.5 6.6 59.2 6.6C57.8 6.6 56.7 7.5 56.4 8.7C55.4 8.6 54.5 9.4 54.5 10.4C54.5 11.4 53.8 12.2 53.0 12.2Z" fill="#FFFFFF" fill-opacity="0.68"/>
+  </svg>
+  <svg class="dn-ambient dn-ambient-night" width="72" height="32" viewBox="0 0 72 32" fill="none" aria-hidden="true">
+    <path d="M18.5 10.2L19.3 12.4L21.5 13.2L19.3 14.0L18.5 16.2L17.7 14.0L15.5 13.2L17.7 12.4L18.5 10.2Z" fill="#FCE7A2" fill-opacity="0.92"/>
+    <circle cx="11.5" cy="9.5" r="1.15" fill="#90D2FF" fill-opacity="0.85"/>
+    <circle cx="27.8" cy="11.0" r="1.0" fill="#FFFDF5" fill-opacity="0.75"/>
+    <circle cx="13.2" cy="21.5" r="1.25" fill="#FCE7A2" fill-opacity="0.78"/>
+    <circle cx="25.2" cy="21.8" r="0.95" fill="#90D2FF" fill-opacity="0.72"/>
+    <circle cx="31.5" cy="16.8" r="0.8" fill="#FFFDF5" fill-opacity="0.55"/>
+  </svg>
+  <span class="dn-thumb">
+    <span class="dn-face dn-face-day">
+      <svg width="22" height="22" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+        <path d="M5.2 21.2 A 12.4 12.4 0 0 1 28.8 18.6" stroke="#FF5E7A" stroke-width="2.8" stroke-linecap="round"/>
+        <path d="M7.8 21.8 A 9.7 9.7 0 0 1 26.3 19.6" stroke="#FFC933" stroke-width="2.8" stroke-linecap="round"/>
+        <path d="M10.4 22.3 A 7.0 7.0 0 0 1 23.8 20.6" stroke="#36B2FF" stroke-width="2.7" stroke-linecap="round"/>
+        <circle cx="9.6" cy="13.8" r="4.2" fill="#F5B429"/>
+        <path d="M9.6 7.4V8.6M9.6 19.0V20.2M3.2 13.8H4.4M14.8 13.8H16.0M5.2 9.4L6.1 10.3M13.1 17.3L14.0 18.2M5.2 18.2L6.1 17.3M13.1 10.3L14.0 9.4" stroke="#F5B429" stroke-width="1.5" stroke-linecap="round"/>
+        <path d="M11.4 27.0H24.8C26.9 27.0 28.5 25.5 28.5 23.6C28.5 21.8 27.1 20.4 25.3 20.2C24.7 18.0 22.8 16.4 20.4 16.4C17.9 16.4 15.8 18.1 15.4 20.4C13.4 20.2 11.6 21.7 11.6 23.7C11.6 25.4 10.6 27.0 11.4 27.0Z" fill="#FFFFFF" stroke="#1C2F4A" stroke-opacity="0.18" stroke-width="1.1"/>
+      </svg>
+    </span>
+    <span class="dn-face dn-face-night">
+      <svg width="22" height="22" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="protoTail" x1="12" y1="21" x2="27" y2="7" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#FFFDF5"/>
+            <stop offset="45%" stop-color="#8AD0FF"/>
+            <stop offset="100%" stop-color="#8AD0FF" stop-opacity="0.08"/>
+          </linearGradient>
+        </defs>
+        <path d="M21.8 19.4A8.3 8.3 0 0 1 12.2 7.4a8.6 8.6 0 1 0 11.4 11.8c-.6.2-1.2.2-1.8.2Z" fill="#FCE38A"/>
+        <path class="meteor-tail" d="M26.8 7.8L12.4 20.8" stroke="url(#protoTail)" stroke-width="2.4" stroke-linecap="round"/>
+        <path class="meteor-tail" d="M25.6 12.4L16.2 21.0" stroke="#FCE38A" stroke-width="1.2" stroke-linecap="round" opacity="0.7"/>
+        <path class="meteor-head" d="M11.6 17.4L12.7 20.2L15.5 21.3L12.7 22.4L11.6 25.2L10.5 22.4L7.7 21.3L10.5 20.2L11.6 17.4Z" fill="#FFFDF5"/>
+        <circle cx="24.2" cy="18.2" r="1.2" fill="#8AD0FF"/>
+      </svg>
+    </span>
+  </span>
+</button>`;
 
-const header = (activePage = "", lang = "zh-CN", opts = {}) => {
+const NAV_ICONS = {
+  docs: `<svg class="nav-link-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>`,
+  home: `<svg class="nav-link-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/></svg>`,
+  qq: `<svg class="nav-link-icon" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C8.36 2 6.08 4.42 6.08 7.82c0 .65.09 1.38.15 1.85-.86.94-1.95 2.57-1.95 4.24 0 .92.34 1.5.75 1.5.39 0 .74-.45 1.15-1.15.27.95.77 1.88 1.48 2.61-.88.36-1.69.92-1.69 1.62 0 .85 1.36 1.51 3.32 1.51 1.15 0 2.08-.23 2.71-.61.63.38 1.56.61 2.71.61 1.96 0 3.32-.66 3.32-1.51 0-.7-.81-1.26-1.69-1.62.71-.73 1.21-1.66 1.48-2.61.41.7.76 1.15 1.15 1.15.41 0 .75-.58.75-1.5 0-1.67-1.09-3.3-1.95-4.24.06-.47.15-1.2.15-1.85C17.92 4.42 15.64 2 12 2Z"/></svg>`,
+  github: `<svg class="nav-link-icon" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C6.48 2 2 6.58 2 12.26c0 4.54 2.87 8.39 6.84 9.75.5.09.68-.22.68-.49 0-.24-.01-1.04-.01-1.88-2.78.62-3.37-1.21-3.37-1.21-.45-1.18-1.11-1.5-1.11-1.5-.91-.64.07-.63.07-.63 1 .07 1.53 1.05 1.53 1.05.9 1.57 2.35 1.12 2.92.86.09-.66.35-1.12.64-1.38-2.22-.26-4.56-1.14-4.56-5.08 0-1.12.39-2.04 1.03-2.76-.1-.26-.45-1.3.1-2.71 0 0 .84-.27 2.75 1.05A9.36 9.36 0 0 1 12 6.84c.85 0 1.71.12 2.51.35 1.91-1.32 2.75-1.05 2.75-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.64 1.03 2.76 0 3.95-2.34 4.82-4.57 5.07.36.32.68.94.68 1.9 0 1.37-.01 2.48-.01 2.82 0 .27.18.59.69.49A10.26 10.26 0 0 0 22 12.26C22 6.58 17.52 2 12 2Z"/></svg>`,
+};
+
+const topbar = (pageType = "home", lang = "zh-CN", opts = {}) => {
   const c = getCopy(lang);
-  const isHome = activePage === "home";
-  const isDoc = activePage === "manual";
-  const docSection = opts.docSection || "manual";
-  const prefix = lang === "en" ? enPrefix : zhPrefix;
-  const altZhHref = opts.altZhUrl || (isMultiPage ? `${zhPrefix}/` : "/manual/");
-  const altEnHref = opts.altEnUrl || (isMultiPage ? `${enPrefix}/` : "/manual/en/");
+  const isDocs = pageType === "docs";
+  const isEnLang = lang === "en";
+  const docSection = opts.docSection || "overview";
+  const prefix = isEnLang ? enPrefix : zhPrefix;
+  const docsEntryHref = isMultiPage ? `${zhPrefix}/` : "/manual/";
+  const zhLangHref = isDocs ? (opts.altZhUrl || (isMultiPage ? `${zhPrefix}/` : "/manual/")) : "/";
+  const enLangHref = isDocs ? (opts.altEnUrl || (isMultiPage ? `${enPrefix}/` : "/manual/en/")) : `${enPrefix}/`;
+  const altLangHref = isEnLang ? zhLangHref : enLangHref;
+  const langSwitchLabel = isEnLang ? "Switch to Chinese" : "切换至英文文档";
 
-  const homeFloatLinks = `<a href="/#fishing" data-nav-anchor="fishing">${c.fishing}</a>
-      <a href="/#workbenches" data-nav-anchor="workbenches">${c.workbenches}</a>
-      <a href="/#assist" data-nav-anchor="assist">${c.assist}</a>
-      <a href="/#start" data-nav-anchor="start">${c.start}</a>
-      <a href="/#news" data-nav-anchor="news">${c.news}</a>
-      <a href="${isMultiPage ? `${zhPrefix}/manual/` : "/manual/"}">${isMultiPage ? c.docs : c.manualShort}</a>
-      <a href="/#community" data-nav-anchor="community">${c.community}</a>`;
-
-  const docNavLinks = isMultiPage
-    ? `<a class="doc-nav__compact-home" href="/">${c.home}</a>
-      <a class="doc-nav__home" href="/#fishing">${c.fishing}</a>
-      <a class="doc-nav__home" href="/#workbenches">${c.workbenches}</a>
-      <a class="doc-nav__home" href="/#assist">${c.assist}</a>
-      <a class="doc-nav__home" href="/#start">${c.start}</a>
-      <a class="doc-nav__home" href="/#news">${c.news}</a>
-      <a href="${prefix}/manual/"${isDoc && (docSection === "manual" || docSection === "overview") ? ' aria-current="page"' : ""}>${c.manual}</a>
-      <a href="${prefix}/protocol/"${isDoc && docSection === "protocol" ? ' aria-current="page"' : ""}>${c.protocol}</a>
-      <a href="${prefix}/develop/"${isDoc && docSection === "develop" ? ' aria-current="page"' : ""}>${c.develop}</a>
-      <a href="/#community">${c.community}</a>`
-    : `<a href="/#fishing">${c.fishing}</a>
-      <a href="/#workbenches">${c.workbenches}</a>
-      <a href="/#assist">${c.assist}</a>
-      <a href="/#start">${c.start}</a>
-      <a href="/#news">${c.news}</a>
-      <a href="${prefix}/"${isDoc ? ' aria-current="page"' : ""}>${c.manualShort}</a>
-      <a href="/#community">${c.community}</a>`;
-
-  const topChrome = isHome
-    ? `<header class="site-header site-header--home" data-site-header>
-  <div class="site-header__inner">
-    <a class="brand" href="/" aria-label="${c.homeLabel}"><img src="${faviconUrl}" alt="" width="28" height="28"><span>MaaPetit</span></a>
-    <nav class="float-nav" aria-label="${c.navLabel}" data-float-nav>
-      ${homeFloatLinks}
-      <a class="float-nav__dl" href="/#download">${c.download}</a>
-    </nav>
-    <div class="site-header__actions">
-      <div class="lang-pill" aria-label="${c.langLabel}">
-        <a href="${isMultiPage ? `${zhPrefix}/` : "/manual/"}">中文</a><span aria-hidden="true"></span><a href="${isMultiPage ? `${enPrefix}/` : "/manual/en/"}">EN</a>
-      </div>
-      <button class="glass-circle" type="button" data-theme-toggle aria-label="${c.themeLabel}" aria-pressed="true"><svg aria-hidden="true"><use href="#i-sun"></use></svg></button>
-      <a class="mobile-dl" href="/#download">${c.download}</a>
-      <button class="glass-circle nav-burger" type="button" data-drawer-open aria-label="${c.menuOpen}" aria-expanded="false" aria-controls="mobile-drawer"><span class="burger-lines" aria-hidden="true"><i></i><i></i></span></button>
-    </div>
-  </div>
-</header>`
-    : `<header class="site-header site-header--doc${isMultiPage ? " site-header--wide" : ""}" data-site-header>
-  <div class="site-header__inner">
-    <a class="brand" href="/" aria-label="${c.homeLabel}"><img src="${faviconUrl}" alt="" width="26" height="26"><span>MaaPetit</span></a>
-    <nav class="doc-nav" aria-label="${c.navLabel}">${docNavLinks}</nav>
-    <div class="site-header__actions">
-      <a class="glass-circle doc-nav__gh" href="${repo}" target="_blank" rel="noopener noreferrer" aria-label="${c.githubLabel}"><svg aria-hidden="true"><use href="#i-github"></use></svg></a>
-      <button class="glass-circle" type="button" data-theme-toggle aria-label="${c.themeLabel}" aria-pressed="true"><svg aria-hidden="true"><use href="#i-sun"></use></svg></button>
-      <a class="doc-dl" href="/#download">${c.download}</a>
-      <button class="glass-circle nav-burger" type="button" data-drawer-open aria-label="${c.menuOpen}" aria-expanded="false" aria-controls="mobile-drawer"><span class="burger-lines" aria-hidden="true"><i></i><i></i></span></button>
-    </div>
-  </div>
-</header>`;
-
-  const drawerDocLinks = isMultiPage
-    ? `<a href="${prefix}/manual/" data-drawer-link>${c.manual}</a>
-    <a href="${prefix}/protocol/" data-drawer-link>${c.protocol}</a>
-    <a href="${prefix}/develop/" data-drawer-link>${c.develop}</a>`
+  const docsTabs = isDocs && isMultiPage
+    ? `<div class="docs-top-tabs" role="navigation" aria-label="${escapeHtml(c.docsTabsLabel)}">
+      <a href="${prefix}/manual/" class="docs-top-tab${docSection === "manual" ? " active" : ""}">${escapeHtml(c.manual)}</a>
+      <a href="${prefix}/protocol/" class="docs-top-tab${docSection === "protocol" ? " active" : ""}">${escapeHtml(c.protocol)}</a>
+      <a href="${prefix}/develop/" class="docs-top-tab${docSection === "develop" ? " active" : ""}">${escapeHtml(c.develop)}</a>
+    </div>`
     : "";
 
-  return `<a class="skip-link" href="#main">${c.skip}</a>
-${topChrome}
-<div class="overlay-backdrop" data-drawer-backdrop hidden></div>
-<aside class="drawer" id="mobile-drawer" role="dialog" aria-modal="true" aria-label="${c.drawerLabel}" data-drawer hidden>
-  <div class="drawer__head">
-    <a class="brand" href="/"><img src="${faviconUrl}" alt="" width="24" height="24"><span>MaaPetit</span></a>
-    <button class="glass-circle" type="button" data-drawer-close aria-label="${c.menuClose}"><svg aria-hidden="true"><use href="#i-close"></use></svg></button>
-  </div>
-  <nav class="drawer__nav" aria-label="${c.drawerLabel}">
-    <a href="/#fishing" data-drawer-link>${c.fishing}</a>
-    <a href="/#workbenches" data-drawer-link>${c.workbenches}</a>
-    <a href="/#assist" data-drawer-link>${c.assist}</a>
-    <a href="/#start" data-drawer-link>${c.start}</a>
-    <a href="/#news" data-drawer-link>${c.news}</a>
-    ${drawerDocLinks}
-    <a href="/#community" data-drawer-link>${c.community}</a>
-  </nav>
-  <div class="drawer__foot">
-    <div class="drawer__seg">
-      <a href="${escapeHtml(altZhHref)}"${lang === "zh-CN" && isDoc ? ' aria-current="page"' : ""}>${c.zhDocs}</a>
-      <a href="${escapeHtml(altEnHref)}"${lang === "en" && isDoc ? ' aria-current="page"' : ""}>${c.enDocs}</a>
+  const searchTrigger = isDocs && isMultiPage
+    ? `<button type="button" class="docs-search-trigger" id="cmdkTrigger" aria-label="${escapeHtml(c.searchLabel)}">
+      <span class="docs-search-trigger-left">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <span class="docs-search-trigger-text">${escapeHtml(c.searchTrigger)}</span>
+      </span>
+      <span class="kbd-pill">⌘K</span>
+    </button>`
+    : "";
+
+  return `<header class="topbar">
+  <div class="topbar-left">
+    <div class="brand-group">
+      <a href="/" class="brand-wordmark" aria-label="${escapeHtml(c.homeLabel)}"><img class="brand-wordmark-icon" src="${ogIconUrl}" alt="" width="26" height="26" decoding="async" /><span class="brand-wordmark-text">MaaPetit</span></a>
+      ${isDocs ? `<a href="${prefix}/" class="docs-brand-badge">${escapeHtml(c.docs)}</a>` : ""}
     </div>
-    <button class="drawer__row" type="button" data-theme-toggle aria-pressed="true">
-      <span>${c.themeRow}</span>
-      <span class="drawer__row-val"><svg aria-hidden="true"><use href="#i-sun"></use></svg><span data-theme-text>${c.themeDefault}</span></span>
+    ${docsTabs}
+  </div>
+  <nav class="topbar-nav" aria-label="${escapeHtml(c.navLabel)}">
+    ${searchTrigger}
+    ${isDocs ? `<a href="/" class="nav-link">${NAV_ICONS.home}<span class="nav-link-label">${escapeHtml(c.home)}</span></a>` : `<a href="${docsEntryHref}" class="nav-link">${NAV_ICONS.docs}<span class="nav-link-label">${escapeHtml(c.docs)}</span></a>`}
+    <div class="qq-trigger-wrap" id="qqWrap">
+      <button type="button" class="nav-link" id="qqBtn" aria-expanded="false">${NAV_ICONS.qq}<span class="nav-link-label">${escapeHtml(c.qqGroup)}</span></button>
+      <div class="qq-popover" role="menu">
+        <a href="${qqChatUrl}" class="qq-item" target="_blank" rel="noopener noreferrer">
+          <div>
+            <div class="qq-item-title">${escapeHtml(c.qqChatTitle)}</div>
+            <div class="qq-item-sub">1129074063</div>
+          </div>
+          <span class="qq-arrow">↗</span>
+        </a>
+        <a href="${qqDevUrl}" class="qq-item" target="_blank" rel="noopener noreferrer">
+          <div>
+            <div class="qq-item-title">${escapeHtml(c.qqDevTitle)}</div>
+            <div class="qq-item-sub">${escapeHtml(c.qqDevSub)}</div>
+          </div>
+          <span class="qq-arrow">↗</span>
+        </a>
+      </div>
+    </div>
+    <a href="${repo}" class="nav-link" target="_blank" rel="noopener noreferrer">${NAV_ICONS.github}<span class="nav-link-label">GitHub</span></a>
+    <span class="topbar-divider" aria-hidden="true"></span>
+    <div class="topbar-controls">
+      <a href="${escapeHtml(altLangHref)}" class="lang-switch" data-lang="${isEnLang ? "en" : "zh"}" aria-label="${escapeHtml(langSwitchLabel)}" title="${escapeHtml(langSwitchLabel)}">
+        <span class="lang-thumb" aria-hidden="true"></span>
+        <span class="lang-opt" data-opt="zh">中</span>
+        <span class="lang-opt" data-opt="en">EN</span>
+      </a>
+      ${DN_SWITCH_HTML(c)}
+    </div>
+    <button type="button" class="mobile-menu-btn" id="mobileMenuBtn" aria-label="${escapeHtml(c.menuOpen)}" aria-expanded="false">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+        <line x1="4" y1="7" x2="20" y2="7"/>
+        <line x1="4" y1="12" x2="20" y2="12"/>
+        <line x1="4" y1="17" x2="20" y2="17"/>
+      </svg>
     </button>
-    <div class="drawer__duo">
-      <a href="/#community" data-drawer-link><svg aria-hidden="true"><use href="#i-qq"></use></svg><span>QQ</span></a>
-      <a href="${repo}" target="_blank" rel="noopener noreferrer"><svg aria-hidden="true"><use href="#i-github"></use></svg><span>GitHub</span></a>
-    </div>
-    <a class="btn-solid drawer__cta" href="/#download" data-drawer-link><svg aria-hidden="true"><use href="#i-download"></use></svg><span>${c.downloadFull}</span></a>
+  </nav>
+</header>
+<div class="mobile-drawer" id="mobileDrawer" aria-hidden="true">
+  <div class="mobile-drawer-links">
+    ${isDocs ? `<a href="/" class="mobile-drawer-link"><span>${escapeHtml(c.drawerHome)}</span><span style="opacity:.5">↗</span></a>` : `<a href="${docsEntryHref}" class="mobile-drawer-link"><span>${escapeHtml(c.drawerDocs)}</span><span style="opacity:.5">↗</span></a>`}
+    <a href="${repo}" class="mobile-drawer-link" target="_blank" rel="noopener noreferrer"><span>${escapeHtml(c.drawerGithub)}</span><span style="opacity:.5">↗</span></a>
   </div>
-</aside>`;
+  <div class="mobile-drawer-qq">
+    <a href="${qqChatUrl}" class="footer-qq-card" target="_blank" rel="noopener noreferrer">
+      <div>
+        <div class="qq-item-title">${escapeHtml(c.qqChatTitle)}</div>
+        <div class="qq-item-sub">1129074063</div>
+      </div>
+      <span class="qq-arrow">↗</span>
+    </a>
+    <a href="${qqDevUrl}" class="footer-qq-card" target="_blank" rel="noopener noreferrer">
+      <div>
+        <div class="qq-item-title">${escapeHtml(c.qqDevTitle)}</div>
+        <div class="qq-item-sub">1136899996</div>
+      </div>
+      <span class="qq-arrow">↗</span>
+    </a>
+  </div>
+</div>`;
 };
 
 const footer = (lang = "zh-CN") => {
@@ -645,76 +725,113 @@ const footer = (lang = "zh-CN") => {
   const prefix = isEn ? enPrefix : zhPrefix;
   const projectDocLinks = isMultiPage
     ? isEn
-      ? `<a href="${prefix}/manual/">${c.manual}</a><a href="${prefix}/develop/">${c.develop}</a><a href="${prefix}/protocol/">${c.protocol}</a><a href="${zhPrefix}/">${c.zhDocs}</a>`
-      : `<a href="${prefix}/manual/">${c.zhManual}</a><a href="${prefix}/develop/">${c.develop}</a><a href="${prefix}/protocol/">${c.protocol}</a><a href="${enPrefix}/">${c.enDocs}</a>`
-    : `<a href="/manual/">${c.zhManual}</a><a href="/manual/en/">${c.enDocs}</a>`;
+      ? `<li><a href="${prefix}/manual/">${escapeHtml(c.manual)}</a></li><li><a href="${prefix}/develop/">${escapeHtml(c.develop)}</a></li><li><a href="${prefix}/protocol/">${escapeHtml(c.protocol)}</a></li><li><a href="${zhPrefix}/">${escapeHtml(c.zhDocs)}</a></li>`
+      : `<li><a href="${prefix}/manual/">${escapeHtml(c.zhManual)}</a></li><li><a href="${prefix}/develop/">${escapeHtml(c.develop)}</a></li><li><a href="${prefix}/protocol/">${escapeHtml(c.protocol)}</a></li><li><a href="${enPrefix}/">${escapeHtml(c.enDocs)}</a></li>`
+    : `<li><a href="/manual/">${escapeHtml(c.zhManual)}</a></li><li><a href="/manual/en/">${escapeHtml(c.enDocs)}</a></li>`;
   return `<footer class="site-footer">
-  <div class="wrap site-footer__grid">
-    <div class="site-footer__brand">
-      <a class="brand" href="/"><img src="${faviconUrl}" alt="" width="24" height="24"><span>MaaPetit</span></a>
-      <p>${c.tagline}</p>
+  <div class="footer-inner">
+    <div class="footer-grid">
+      <div>
+        <div class="footer-brand-head">
+          <img src="${ogIconUrl}" alt="MaaPetit" width="34" height="34" loading="lazy" decoding="async" />
+          <span>MaaPetit</span>
+        </div>
+        <p class="footer-desc">${escapeHtml(c.tagline)}</p>
+        <p class="footer-credits">${c.credits}</p>
+      </div>
+      <div>
+        <div class="footer-col-title">${escapeHtml(c.communityTitle)}</div>
+        <div class="footer-qq-list">
+          <a href="${qqChatUrl}" class="footer-qq-card" target="_blank" rel="noopener noreferrer">
+            <div>
+              <div class="qq-item-title">${escapeHtml(c.qqChatTitle)}</div>
+              <div class="qq-item-sub">1129074063</div>
+            </div>
+            <span class="qq-arrow">↗</span>
+          </a>
+          <a href="${qqDevUrl}" class="footer-qq-card" target="_blank" rel="noopener noreferrer">
+            <div>
+              <div class="qq-item-title">${escapeHtml(c.qqDevTitle)}</div>
+              <div class="qq-item-sub">${escapeHtml(c.qqDevSub)}</div>
+            </div>
+            <span class="qq-arrow">↗</span>
+          </a>
+        </div>
+      </div>
+      <div>
+        <div class="footer-col-title">${escapeHtml(c.projectTitle)}</div>
+        <ul class="footer-links">
+          <li><a href="${repo}" target="_blank" rel="noopener noreferrer">${escapeHtml(c.source)}</a></li>
+          <li><a href="${releasesUrl}" target="_blank" rel="noopener noreferrer">${escapeHtml(c.releases)}</a></li>
+          <li><a href="${repo}/issues" target="_blank" rel="noopener noreferrer">${escapeHtml(c.issues)}</a></li>
+          ${projectDocLinks}
+        </ul>
+      </div>
+      <div>
+        <div class="footer-col-title">${escapeHtml(c.linksTitle)}</div>
+        <ul class="footer-links">
+          <li><a href="https://github.com/MaaXYZ/MaaFramework" target="_blank" rel="noopener noreferrer">MaaFramework</a></li>
+          <li><a href="https://github.com/MistEO/MXU" target="_blank" rel="noopener noreferrer">MXU</a></li>
+          <li><a href="https://maanikki.cn/" target="_blank" rel="noopener noreferrer">MaaNikki</a></li>
+          <li><a href="https://maaend.com/" target="_blank" rel="noopener noreferrer">MaaEnd</a></li>
+          <li><a href="${mirrorUrl}" target="_blank" rel="noopener noreferrer">${escapeHtml(c.mirror)}</a></li>
+        </ul>
+      </div>
     </div>
-    <nav aria-label="${c.projectTitle}"><h2>${c.projectTitle}</h2><a href="${repo}" target="_blank" rel="noopener noreferrer">${c.source}</a><a href="${releasesUrl}" target="_blank" rel="noopener noreferrer">${c.releases}</a><a href="${repo}/issues" target="_blank" rel="noopener noreferrer">${c.issues}</a>${projectDocLinks}</nav>
-    <nav aria-label="${c.linksTitle}"><h2>${c.linksTitle}</h2><a href="https://github.com/MaaXYZ/MaaFramework" target="_blank" rel="noopener noreferrer">MaaFramework</a><a href="https://github.com/MistEO/MXU" target="_blank" rel="noopener noreferrer">MXU</a><a href="https://maanikki.cn/" target="_blank" rel="noopener noreferrer">MaaNikki</a><a href="https://maaend.com/" target="_blank" rel="noopener noreferrer">MaaEnd</a><a href="${mirrorUrl}" target="_blank" rel="noopener noreferrer">${c.mirror}</a></nav>
+    <div class="footer-legal">${escapeHtml(c.footerNote)}</div>
   </div>
-  <div class="wrap site-footer__bottom"><p>${c.footerNote}</p></div>
 </footer>`;
 };
 
-const overlays = (lang = "zh-CN", includeBackTop = false) => {
+const globalOverlays = (lang = "zh-CN") => {
   const c = getCopy(lang);
-  // 半径 20.1 留出 0.275px 抗锯齿余量，避免圆形描边在 42×42 viewBox 边缘被裁切（2π×20.1 ≈ 126.29）
-  const backTop = includeBackTop
-    ? `<button class="back-top" type="button" data-back-top aria-label="${c.backTop}" title="${c.backTop}" hidden><svg class="back-top__progress" viewBox="0 0 42 42" aria-hidden="true"><circle class="back-top__track" cx="21" cy="21" r="20.1"></circle><circle class="back-top__ring" cx="21" cy="21" r="20.1" stroke-dasharray="126.29" stroke-dashoffset="126.29" data-back-top-ring></circle></svg><svg class="back-top__icon" aria-hidden="true"><use href="#i-to-top"></use></svg></button>`
-    : "";
-  return `${backTop}
-<div class="toast" role="status" aria-live="polite" aria-atomic="true" data-toast></div>
-<div class="lightbox" role="dialog" aria-modal="true" aria-labelledby="lb-title" data-lightbox hidden>
-  <div class="lightbox__bar">
-    <div class="lightbox__meta">
-      <strong id="lb-title" data-lb-title>${c.lbTitle}</strong>
-      <span class="lightbox__count mono" data-lb-count></span>
+  return `<div id="washCurtain" class="theme-wash-curtain" aria-hidden="true"></div>
+<div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+<div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="${escapeHtml(c.lbTitle)}">
+  <div class="lightbox-inner">
+    <img id="lightboxImg" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="${escapeHtml(c.lbTitle)}" />
+    <div class="lightbox-bar">
+      <button type="button" class="lightbox-nav" id="lbPrev" aria-label="${escapeHtml(c.lbPrev)}">‹</button>
+      <span id="lbTitle">${escapeHtml(c.lbTitle)}</span>
+      <span id="lbCount" style="font-family:var(--font-mono);opacity:.72">1 / 3</span>
+      <button type="button" class="lightbox-nav" id="lbNext" aria-label="${escapeHtml(c.lbNext)}">›</button>
     </div>
-    <div class="lightbox__actions">
-      <button class="lb-btn" type="button" data-lb-close aria-label="${c.lbClose}"><svg aria-hidden="true"><use href="#i-close"></use></svg></button>
-    </div>
-  </div>
-  <div class="lightbox__stage" data-lb-stage>
-    <button class="lb-btn lightbox__nav lightbox__nav--prev" type="button" data-lb-prev aria-label="${c.lbPrev}"><svg aria-hidden="true"><use href="#i-chev-left"></use></svg></button>
-    <figure class="lightbox__figure">
-      <img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="" data-lb-img>
-      <figcaption class="lightbox__caption" data-lb-caption></figcaption>
-    </figure>
-    <button class="lb-btn lightbox__nav lightbox__nav--next" type="button" data-lb-next aria-label="${c.lbNext}"><svg aria-hidden="true"><use href="#i-chev-right"></use></svg></button>
   </div>
 </div>`;
 };
 
-// 默认跟随浏览器 prefers-color-scheme（用户显式保存 light/dark 时优先使用），同步更新 theme-color 避免浅色首屏闪屏
-const antiFlash = `(function(){var d=document.documentElement,t='';try{var s=localStorage.getItem('maapetit-theme');if(s==='light'||s==='dark')t=s}catch(e){}if(!t){try{t=window.matchMedia?(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):'dark'}catch(e){t='dark'}}d.dataset.theme=t;var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',t==='light'?'#FAF5EA':'#151F30');d.classList.add('js')})()`;
+const antiFlash = `(function(){var d=document.documentElement,t='';try{var s=localStorage.getItem('maapetit-theme');if(s==='day'||s==='night')t=s;else if(s==='light')t='day';else if(s==='dark')t='night'}catch(e){}if(!t){try{t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'night':'day'}catch(e){t='day'}}d.dataset.theme=t;var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',t==='night'?'#0B172B':'#FBF8F1')})()`;
 
-const heroLcpUrl = imageUrlMap.get("/assets/overview-dark.png") || "/assets/overview-dark.png";
+const assetUrl = (name) => imageUrlMap.get(`/assets/${name}`) || `/assets/${name}`;
+const heroBgDayUrl = assetUrl("hero-bg-day.jpg");
+const heroBgNightUrl = assetUrl("hero-bg-night.jpg");
 
-const shell = (title, description, url, body, activePage = "", lang = "zh-CN", opts = {}) => `<!doctype html>
-<html lang="${lang}" data-theme="dark">
+const shell = (title, description, url, body, pageType = "home", lang = "zh-CN", opts = {}) => `<!doctype html>
+<html lang="${lang}" data-theme="day">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(title)}</title><meta name="description" content="${escapeHtml(description)}">
-<meta name="theme-color" content="#151F30">
+<meta name="theme-color" content="#FBF8F1">
 <meta property="og:title" content="${escapeHtml(title)}"><meta property="og:description" content="${escapeHtml(description)}">
 <meta property="og:image" content="${siteOrigin}${ogIconUrl}"><meta property="og:url" content="${siteOrigin}${url}">
 <link rel="canonical" href="${siteOrigin}${url}"><link rel="icon" href="${faviconUrl}" type="image/png"><link rel="apple-touch-icon" href="${ogIconUrl}">
 <script>${antiFlash}</script>
-${activePage === "home" ? `<link rel="preload" as="image" href="${heroLcpUrl}" fetchpriority="high">` : ""}<link rel="stylesheet" href="${stylesUrl}"><script src="${appUrl}" defer></script>
+${pageType === "home" ? `<link rel="preload" as="image" href="${heroBgDayUrl}" media="(prefers-color-scheme: light)" fetchpriority="high"><link rel="preload" as="image" href="${heroBgNightUrl}" media="(prefers-color-scheme: dark)" fetchpriority="high">` : ""}<link rel="stylesheet" href="${stylesUrl}"><script src="${appUrl}" defer></script>
 </head>
-<body class="${activePage === "home" ? "page-home" : "page-doc"}">${icons}${ambientLayer(activePage === "home")}${header(activePage, lang, opts)}${body}${footer(lang)}${overlays(lang, activePage === "home" || activePage === "manual")}</body>
+<body data-page="${pageType}">${globalOverlays(lang)}${topbar(pageType, lang, opts)}${body}${pageType === "docs" ? "" : footer(lang)}</body>
 </html>`;
 
-// ---- Markdown document parser factory (shared by multi-page and legacy fallback)
+// ---- Markdown document parser factory (1:1 Component 06 editorial classes)
 function renderMarkdownDoc(raw, { lang, currentRepoRel, fileToUrl }) {
   const c = getCopy(lang);
   const toc = [];
   const usedIds = new Map();
+  const overviewLightUrl = assetUrl("overview-light.png");
+  const overviewDarkUrl = assetUrl("overview-dark.png");
+  const overviewLightSize = imageSizeMap.get("/assets/overview-light.png");
+  const overviewDarkSize = imageSizeMap.get("/assets/overview-dark.png");
+  const overviewSize = overviewLightSize && overviewLightSize.width === overviewDarkSize?.width
+    && overviewLightSize.height === overviewDarkSize.height ? overviewLightSize : null;
   const parser = new Marked({
     renderer: {
       html({ text }) {
@@ -740,7 +857,7 @@ function renderMarkdownDoc(raw, { lang, currentRepoRel, fileToUrl }) {
         const id = count ? `${base}-${count}` : base;
         if (depth === 2 || depth === 3) {
           toc.push({ id, content, plain, depth });
-          return `<h${depth} id="${escapeHtml(id)}"><span>${content}</span><a class="heading-anchor" href="#${escapeHtml(id)}" aria-label="${escapeHtml(c.copyAnchor)}" data-copy-anchor="#${escapeHtml(id)}">#</a></h${depth}>\n`;
+          return `<h${depth} id="${escapeHtml(id)}"><span>${content}</span><button type="button" class="docs-anchor-btn" aria-label="${escapeHtml(c.copyAnchor)}" title="${escapeHtml(c.copyAnchor)}" data-copy-anchor="#${escapeHtml(id)}">#</button></h${depth}>\n`;
         }
         return `<h${depth} id="${escapeHtml(id)}">${content}</h${depth}>\n`;
       },
@@ -783,7 +900,7 @@ function renderMarkdownDoc(raw, { lang, currentRepoRel, fileToUrl }) {
         const trimmed = String(href || "").trim();
         if (isDangerousHref(trimmed) || trimmed.startsWith("//")) return escapeHtml(text || "");
         let imgHref = trimmed;
-        let imgSize = { width: 1440, height: 900 };
+        let imgSize = null;
         if (trimmed && !/^(?:https?:|\/(?!\/))/i.test(trimmed)) {
           const { pathPart, queryPart } = splitHref(trimmed);
           const resolved = resolveRepoRel(currentRepoRel, pathPart);
@@ -792,66 +909,68 @@ function renderMarkdownDoc(raw, { lang, currentRepoRel, fileToUrl }) {
           if (imgMatch) {
             const origAsset = `/assets/${imgMatch[1]}`;
             imgHref = `${imageUrlMap.get(origAsset) || origAsset}${queryPart}`;
-            imgSize = imageSizeMap.get(origAsset) || imgSize;
+            imgSize = imageSizeMap.get(origAsset);
           } else if (resolved) {
             imgHref = `${repo}/raw/main/${resolved}${queryPart}`;
           }
         }
-        const isDarkShot = /(?:^|\/)overview-dark(?:\.[0-9a-f]{8})?\.(?:png|webp)(?:[?#].*)?$/i.test(imgHref);
-        const lightAttr = isDarkShot ? "" : " data-light-capture";
+        const isOverviewShot = /(?:^|\/)overview-(?:light|dark)(?:\.[0-9a-f]{8})?\.(?:png|webp)(?:[?#].*)?$/i.test(imgHref);
+        const themeAttrs = isOverviewShot
+          ? ` data-src-day="${escapeHtml(overviewLightUrl)}" data-src-night="${escapeHtml(overviewDarkUrl)}"`
+          : "";
+        const size = isOverviewShot ? overviewSize : imgSize;
+        const sizeAttrs = size ? ` width="${size.width}" height="${size.height}"` : "";
         const safeHref = escapeHtml(imgHref);
         const safeText = escapeHtml(text || "");
-        return `<figure class="prose-shot"><img src="${safeHref}" alt="${safeText}" width="${imgSize.width}" height="${imgSize.height}" loading="lazy" decoding="async" data-zoomable data-zoom-title="${safeText}" data-zoom-group="manual"${lightAttr}${imgTitle ? ` title="${escapeHtml(imgTitle)}"` : ""}>${safeText ? `<figcaption>${safeText}</figcaption>` : ""}</figure>`;
+        return `<figure class="docs-figure"><img src="${safeHref}"${themeAttrs} alt="${safeText}"${sizeAttrs} loading="lazy" decoding="async"${imgTitle ? ` title="${escapeHtml(imgTitle)}"` : ""}></figure>`;
       },
       table(token) {
-        return `<div class="table-scroll">${parser.Renderer.prototype.table.call(this, token)}</div>`;
+        const rawTable = parser.Renderer.prototype.table.call(this, token).replace("<table>", '<table class="docs-table">');
+        return `<div class="docs-table-wrap">${rawTable}</div>`;
       },
     },
   });
 
   const html = parser
     .parse(raw)
-    // Marked 会把独占一行的图片包裹在 <p> 中，展开为独立 <figure> 以避免非法 HTML 嵌套
-    .replace(/<p>\s*(<figure class="prose-shot">[\s\S]*?<\/figure>)\s*<\/p>/g, "$1");
+    .replace(/^\s*<h1\b[^>]*>[\s\S]*?<\/h1>\s*/i, "")
+    .replace(/<p>\s*(<figure class="docs-figure">[\s\S]*?<\/figure>)\s*<\/p>/g, "$1");
   return { html, toc };
 }
 
 // ---- Homepage
-const primaryAsset = snapshot?.assets?.[0] || null;
-const sizeText = primaryAsset?.size ? `${Math.round(primaryAsset.size / 1024 / 1024)} MB` : "";
-const dateText = snapshot?.published_at
-  ? new Date(snapshot.published_at).toLocaleDateString("zh-CN", { timeZone: "Asia/Shanghai" })
-  : "";
-const dlSub = [snapshot?.tag_name || "最新版本", sizeText].filter(Boolean).join(" · ");
-
+const versionTag = snapshot?.tag_name || upstreamMeta?.release || "v0.2.6-beta.1";
 let homeBody = (await readFile(path.join(root, "src", "home.html"), "utf8"))
-  .replaceAll("{{DOWNLOAD_URL}}", escapeHtml(primaryAsset?.browser_download_url || releasesUrl))
-  .replaceAll("{{VERSION}}", escapeHtml(snapshot?.tag_name || "最新版本"))
-  .replaceAll("{{RELEASE_SIZE}}", escapeHtml(sizeText))
-  .replaceAll("{{RELEASE_DATE}}", escapeHtml(dateText))
-  .replaceAll("{{DL_SUB}}", escapeHtml(dlSub))
-  .replaceAll("{{RELEASE_URL}}", escapeHtml(snapshot?.html_url || releasesUrl))
-  .replaceAll("{{STARS_DOCK}}", stargazersCount > 0 ? ` ★ ${stargazersCount}` : "")
-  .replaceAll("{{STARS_CARD}}", stargazersCount > 0 ? ` · ★ ${stargazersCount}` : "")
-  .replaceAll(
-    "{{RELEASE_NOTES}}",
-    notesHtml || `<p>查看 <a href="${releasesUrl}" target="_blank" rel="noopener noreferrer">GitHub 发行版</a> 了解最新改动。</p>`,
-  );
-for (const [origUrl, hashedUrl] of imageUrlMap.entries()) {
-  homeBody = homeBody.replaceAll(origUrl, hashedUrl);
-}
+  .replaceAll("/assets/icon.png", ogIconUrl)
+  .replaceAll("{{VERSION}}", escapeHtml(versionTag))
+  .replaceAll("{{DOWNLOAD_WIN_X64}}", escapeHtml(findPlatformUrl("win-x64")))
+  .replaceAll("{{DOWNLOAD_WIN_ARM64}}", escapeHtml(findPlatformUrl("win-arm64")))
+  .replaceAll("{{ASSET_CONST_FLOWER}}", escapeHtml(assetUrl("constellation-flower.png")))
+  .replaceAll("{{ASSET_CONST_FISH}}", escapeHtml(assetUrl("constellation-fish.png")))
+  .replaceAll("{{ASSET_CONST_STAR}}", escapeHtml(assetUrl("constellation-star.png")))
+  .replaceAll("{{ASSET_CLOUD_ROD}}", escapeHtml(assetUrl("cloud-rod.png")))
+  .replaceAll("{{ASSET_CLOUD_AXE}}", escapeHtml(assetUrl("cloud-axe.png")))
+  .replaceAll("{{ASSET_CLOUD_SHOVEL}}", escapeHtml(assetUrl("cloud-shovel.png")))
+  .replaceAll("{{ASSET_HERO_BG_DAY}}", escapeHtml(heroBgDayUrl))
+  .replaceAll("{{ASSET_HERO_BG_NIGHT}}", escapeHtml(heroBgNightUrl))
+  .replaceAll("{{ASSET_FISHING_COASTAL}}", escapeHtml(assetUrl("fishing-coastal.png")))
+  .replaceAll("{{ASSET_OVERVIEW_LIGHT}}", escapeHtml(assetUrl("overview-light.png")))
+  .replaceAll("{{ASSET_OVERVIEW_DARK}}", escapeHtml(assetUrl("overview-dark.png")))
+  .replaceAll("{{ASSET_ADD_TASK}}", escapeHtml(assetUrl("add-task.png")))
+  .replaceAll("{{ASSET_CROP_WORKBENCH}}", escapeHtml(assetUrl("crop-workbench.png")))
+  .replaceAll("{{ASSET_CROP_FERTILIZER}}", escapeHtml(assetUrl("crop-fertilizer.png")))
+  .replaceAll("{{ASSET_FLOWER_WORKBENCH}}", escapeHtml(assetUrl("flower-workbench.png")))
+  .replaceAll("{{ASSET_COOKING_WORKBENCH}}", escapeHtml(assetUrl("cooking-workbench.png")))
+  .replaceAll("{{ASSET_COOKING_PANTRY}}", escapeHtml(assetUrl("cooking-pantry.png")))
+  .replaceAll("{{ASSET_RESIDENT_ASSIST}}", escapeHtml(assetUrl("resident-assist.png")));
 
 if (!isMultiPage) {
-  // 旧版本 .upstream 无 nav.json 时自动把首页新文档路由回退到单页手册，避免 404
   const legacyHomeLinks = [
-    ['href="/docs/manual/features/fishing/"', 'href="/manual/#自动钓鱼"'],
-    ['href="/docs/manual/features/workbenches/"', 'href="/manual/#内置规划工作台"'],
-    ['href="/docs/manual/features/resident-assist/"', 'href="/manual/#常驻辅助"'],
-    ['href="/docs/manual/"', 'href="/manual/"'],
-    ['href="/docs/develop/"', `href="${repo}/blob/${encodeURIComponent(upstreamMeta?.release || "v0.1.18")}/BUILDING.md" target="_blank" rel="noopener noreferrer"`],
-    ['href="/docs/protocol/"', 'href="/manual/"'],
-    ['href="/docs/"', 'href="/manual/"'],
-    ['href="/en/docs/"', 'href="/manual/en/"'],
+    ['"/docs/manual/features/fishing/"', '"/manual/#自动钓鱼"'],
+    ['"/docs/manual/features/workbenches/"', '"/manual/#内置规划工作台"'],
+    ['"/docs/manual/features/resident-assist/"', '"/manual/#常驻辅助"'],
+    ['"/docs/manual/"', '"/manual/"'],
+    ['"/docs/"', '"/manual/"'],
   ];
   for (const [from, to] of legacyHomeLinks) homeBody = homeBody.replaceAll(from, to);
 }
@@ -860,7 +979,7 @@ await writeFile(
   path.join(output, "index.html"),
   shell(
     "MaaPetit - 《星布谷地》小助手",
-    "《星布谷地》开源纯视觉 PC 端小助手：自动日常、三场景钓鱼、11 项常驻探索，内置农作物、花朵杂交与 165 道料理离线规划工作台。",
+    "《星布谷地》开源纯视觉小助手：自动日常、三场景钓鱼、11 项常驻探索，内置农作物、花朵杂交与 165 道料理离线规划工作台。",
     "/",
     homeBody,
     "home",
@@ -868,9 +987,27 @@ await writeFile(
   ),
 );
 
-// ---- Build documentation (multi-page via docs/nav.json OR legacy single-page fallback)
+// ---- Build documentation (Component 06 1:1 multi-page OR legacy single-page fallback)
 const sitemapUrls = ["/"];
 let summaryLog = "";
+
+const renderCmdkModal = (c, searchUrl, pageCount) => `<div class="cmdk-overlay" id="cmdkOverlay" aria-hidden="true" data-search-index="${escapeHtml(searchUrl)}">
+  <div class="cmdk-modal" role="dialog" aria-modal="true" aria-label="${escapeHtml(c.searchLabel)}">
+    <div class="cmdk-input-row">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--ink-muted);flex-shrink:0" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input type="text" class="cmdk-input" id="cmdkInput" placeholder="${escapeHtml(c.cmdkPlaceholder)}" autocomplete="off" />
+      <span class="kbd-pill">Esc</span>
+    </div>
+    <div class="cmdk-results" id="cmdkResults"></div>
+    <div class="cmdk-foot">
+      <div class="cmdk-hints">
+        <span><span class="kbd-pill">↑</span> <span class="kbd-pill">↓</span> ${escapeHtml(c.cmdkSwitch)}</span>
+        <span><span class="kbd-pill">↵</span> ${escapeHtml(c.cmdkOpen)}</span>
+      </div>
+      <span id="cmdkCount">${pageCount}</span>
+    </div>
+  </div>
+</div>`;
 
 function renderSidebarTree(locale, currentSlug) {
   const locMeta = navData.locales[locale];
@@ -878,49 +1015,44 @@ function renderSidebarTree(locale, currentSlug) {
   const c = getCopy(lang);
   const prefix = locMeta.urlPrefix.replace(/\/+$/, "");
 
-  const hasActive = (item) =>
-    item.slug === currentSlug || (item.children || []).some((child) => hasActive(child));
-
   const renderItem = (item) => {
     const href = slugToUrl(prefix, item.slug);
     const title = item.title?.[locale] || item.slug;
     const isCurrent = item.slug === currentSlug;
+    const curCls = isCurrent ? " active" : "";
     const curAttr = isCurrent ? ' aria-current="page"' : "";
     if (!item.children?.length) {
-      return `<li><a class="doc-tree__link" href="${escapeHtml(href)}"${curAttr}>${escapeHtml(title)}</a></li>`;
+      return `<a class="docs-nav-item${curCls}" href="${escapeHtml(href)}"${curAttr}>${escapeHtml(title)}</a>`;
     }
-    const branchKey = `branch:${item.slug}`;
-    const branchId = `doc-branch-${item.slug.replace(/[^a-z0-9_-]/gi, "-")}`;
-    const activeBranch = hasActive(item);
     const childHtml = item.children.map(renderItem).join("");
-    return `<li class="doc-branch${activeBranch ? " is-active-branch" : ""}" data-doc-branch="${escapeHtml(branchKey)}"${activeBranch ? ' data-branch-active="true"' : ""}>
-      <div class="doc-branch__row">
-        <a class="doc-tree__link" href="${escapeHtml(href)}"${curAttr}>${escapeHtml(title)}</a>
-        <button class="doc-branch__toggle" type="button" data-group-toggle="${escapeHtml(branchKey)}" aria-expanded="true" aria-controls="${escapeHtml(branchId)}" aria-label="${escapeHtml(c.toggleGroup)}"><svg aria-hidden="true"><use href="#i-chev-down"></use></svg></button>
+    return `<div class="docs-branch open" data-branch="${escapeHtml(item.slug)}">
+      <div class="docs-branch-row">
+        <button type="button" class="docs-branch-toggle" data-toggle-branch="${escapeHtml(item.slug)}" aria-label="${escapeHtml(c.toggleBranch)}">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+        </button>
+        <a class="docs-nav-item${curCls}" href="${escapeHtml(href)}"${curAttr}>${escapeHtml(title)}</a>
       </div>
-      <ul class="doc-branch__list" id="${escapeHtml(branchId)}">${childHtml}</ul>
-    </li>`;
+      <div class="docs-branch-children">${childHtml}</div>
+    </div>`;
   };
 
-  const overviewCur = currentSlug === "" ? ' aria-current="page"' : "";
+  const overviewCls = currentSlug === "" ? " active" : "";
+  const overviewAttr = currentSlug === "" ? ' aria-current="page"' : "";
   const groupsHtml = navData.sections
     .map((group) => {
       const groupTitle = group.title?.[locale] || group.id;
-      const groupId = `doc-group-${group.id}`;
-      const activeGroup = (group.items || []).some((item) => hasActive(item));
       const itemsHtml = (group.items || []).map(renderItem).join("");
-      return `<section class="doc-group" data-doc-group="${escapeHtml(group.id)}"${activeGroup ? ' data-group-active="true"' : ""}>
-        <button class="doc-group__toggle" type="button" data-group-toggle="${escapeHtml(group.id)}" aria-expanded="true" aria-controls="${escapeHtml(groupId)}">
-          <span>${escapeHtml(groupTitle)}</span>
-          <svg aria-hidden="true"><use href="#i-chev-down"></use></svg>
-        </button>
-        <ul class="doc-group__list" id="${escapeHtml(groupId)}">${itemsHtml}</ul>
-      </section>`;
+      return `<div class="docs-nav-group">
+        <div class="docs-nav-group-title">${escapeHtml(groupTitle)}</div>
+        <div class="docs-nav-list">${itemsHtml}</div>
+      </div>`;
     })
     .join("");
 
-  return `<nav class="doc-tree" aria-label="${escapeHtml(c.tocLabel)}" data-doc-tree>
-    <a class="doc-tree__overview" href="${escapeHtml(slugToUrl(prefix, ""))}"${overviewCur}>${escapeHtml(c.docsOverview)}</a>
+  return `<nav class="docs-nav-tree" id="docsNavTree" aria-label="${escapeHtml(c.tocLabel)}">
+    <div class="docs-nav-list">
+      <a class="docs-nav-item${overviewCls}" href="${escapeHtml(slugToUrl(prefix, ""))}"${overviewAttr}>${escapeHtml(c.docsOverview)}</a>
+    </div>
     ${groupsHtml}
   </nav>`;
 }
@@ -950,9 +1082,7 @@ if (isMultiPage) {
     const c = getCopy(lang);
     const prefix = locMeta.urlPrefix.replace(/\/+$/, "");
     const searchPlaceholder = `__SEARCH_INDEX_URL_${locale}__`;
-    const searchUrl = searchPlaceholder;
 
-    // 按 nav.json 顺序展平阅读序列（含语言总览页）
     const orderedPages = [
       {
         slug: "",
@@ -994,108 +1124,118 @@ if (isMultiPage) {
       const raw = (await readFile(path.join(source, "docs", locale, page.file), "utf8")).replace(/^\uFEFF/, "");
       const { html, toc } = renderMarkdownDoc(raw, { lang, currentRepoRel, fileToUrl });
 
-      const tocHtml = toc
+      const tocLinksHtml = toc
         .map(
           (item, i) =>
-            `<a class="toc-${item.depth}${i === 0 ? " is-current" : ""}" href="#${escapeHtml(item.id)}">${item.content}</a>`,
+            `<a class="docs-toc-link depth-${item.depth}${i === 0 ? " active" : ""}" href="#${escapeHtml(item.id)}">${item.content}</a>`,
         )
         .join("");
 
-      const inlineToc =
-        toc.length >= 2
-          ? `<details class="inline-toc"><summary><span>${escapeHtml(c.onThisPage)}</span><svg aria-hidden="true"><use href="#i-chev-down"></use></svg></summary><nav aria-label="${escapeHtml(c.onThisPage)}">${tocHtml}</nav></details>`
-          : "";
+      const inlineToc = toc.length > 0
+        ? `<div class="docs-inline-toc" id="docsInlineToc">
+          <button type="button" class="docs-inline-toc-btn" id="docsInlineTocBtn">
+            <span>${escapeHtml(c.onThisPage)}</span>
+            <svg class="docs-inline-toc-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="transition:transform 200ms ease" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+          <div class="docs-inline-toc-list" id="docsInlineTocList">${tocLinksHtml}</div>
+        </div>`
+        : "";
 
-      const sep = `<svg class="doc-breadcrumb__sep" aria-hidden="true"><use href="#i-chev-right"></use></svg>`;
       const crumbs = [];
       if (page.slug === "") {
-        crumbs.push(`<span aria-current="page">${escapeHtml(c.docsRoot)}</span>`);
+        crumbs.push(`<span class="crumb-current" aria-current="page">${escapeHtml(c.docsRoot)}</span>`);
       } else {
         crumbs.push(`<a href="${escapeHtml(slugToUrl(prefix, ""))}">${escapeHtml(c.docsRoot)}</a>`);
         const groupUrl = slugToUrl(prefix, page.sectionId);
         if (page.slug === page.sectionId) {
-          crumbs.push(`<span aria-current="page">${escapeHtml(page.sectionTitle)}</span>`);
+          crumbs.push("<span>/</span>", `<span class="crumb-current" aria-current="page">${escapeHtml(page.sectionTitle)}</span>`);
         } else {
-          crumbs.push(`<a href="${escapeHtml(groupUrl)}">${escapeHtml(page.sectionTitle)}</a>`);
+          crumbs.push("<span>/</span>", `<a href="${escapeHtml(groupUrl)}">${escapeHtml(page.sectionTitle)}</a>`);
           if (page.parent && page.parent.slug !== page.sectionId) {
-            crumbs.push(
-              `<a href="${escapeHtml(slugToUrl(prefix, page.parent.slug))}">${escapeHtml(page.parent.title)}</a>`,
-            );
+            crumbs.push("<span>/</span>", `<a href="${escapeHtml(slugToUrl(prefix, page.parent.slug))}">${escapeHtml(page.parent.title)}</a>`);
           }
-          crumbs.push(`<span aria-current="page">${escapeHtml(page.title)}</span>`);
+          crumbs.push("<span>/</span>", `<span class="crumb-current" aria-current="page">${escapeHtml(page.title)}</span>`);
         }
       }
-      const breadcrumbHtml = `<nav class="doc-breadcrumb" aria-label="${escapeHtml(c.breadcrumbLabel)}">${crumbs.join(sep)}</nav>`;
+      const breadcrumbHtml = `<nav class="docs-breadcrumb" aria-label="${escapeHtml(c.breadcrumbLabel)}">${crumbs.join("")}</nav>`;
 
       const prev = idx > 0 ? orderedPages[idx - 1] : null;
       const next = idx + 1 < orderedPages.length ? orderedPages[idx + 1] : null;
-      const pagerCard = (target, kind) => {
-        if (!target) return `<span class="doc-pager__spacer" aria-hidden="true"></span>`;
-        const isPrev = kind === "prev";
-        const dirLabel = isPrev ? c.prevPage : c.nextPage;
-        const iconId = isPrev ? "#i-chev-left" : "#i-chev-right";
-        return `<a class="doc-pager__card doc-pager__card--${kind}" href="${escapeHtml(slugToUrl(prefix, target.slug))}">
-          <span class="doc-pager__label">${isPrev ? `<svg aria-hidden="true"><use href="${iconId}"></use></svg>` : ""}<span>${escapeHtml(dirLabel)}</span>${!isPrev ? `<svg aria-hidden="true"><use href="${iconId}"></use></svg>` : ""}</span>
-          <strong class="doc-pager__title">${escapeHtml(target.title)}</strong>
-          <span class="doc-pager__group">${escapeHtml(target.sectionTitle)}</span>
-        </a>`;
-      };
-      const pagerHtml =
-        prev || next
-          ? `<nav class="doc-pager" aria-label="${escapeHtml(c.tocLabel)}">${pagerCard(prev, "prev")}${pagerCard(next, "next")}</nav>`
-          : "";
-
+      const prevBtn = prev
+        ? `<a class="docs-pager-btn prev" href="${escapeHtml(slugToUrl(prefix, prev.slug))}"><span class="docs-pager-orb" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg></span><span class="docs-pager-meta"><span class="docs-pager-label">${escapeHtml(c.prevPage)} · ${escapeHtml(prev.sectionTitle)}</span><span class="docs-pager-title">${escapeHtml(prev.title)}</span></span></a>`
+        : "<div></div>";
+      const nextBtn = next
+        ? `<a class="docs-pager-btn next" href="${escapeHtml(slugToUrl(prefix, next.slug))}"><span class="docs-pager-meta"><span class="docs-pager-label">${escapeHtml(c.nextPage)} · ${escapeHtml(next.sectionTitle)}</span><span class="docs-pager-title">${escapeHtml(next.title)}</span></span><span class="docs-pager-orb" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></span></a>`
+        : "<div></div>";
       const editUrl = `${repo}/blob/main/${currentRepoRel}`;
-      const metaHtml = `<div class="doc-meta"><a class="doc-meta__edit" href="${escapeHtml(editUrl)}" target="_blank" rel="noopener noreferrer"><svg aria-hidden="true"><use href="#i-edit"></use></svg><span>${escapeHtml(c.editOnGithub)}</span></a></div>`;
 
-      const langSwitch = `<div class="manual__lang" aria-label="${escapeHtml(c.langLabel)}">
-        <a href="${escapeHtml(altZhUrl)}"${locale === "zh-cn" ? ' aria-current="page"' : ""}>简体中文</a>
-        <a href="${escapeHtml(altEnUrl)}"${locale === "en-us" ? ' aria-current="page"' : ""}>English</a>
-      </div>`;
-
-      const rightToc = `<aside class="doc-toc" aria-label="${escapeHtml(c.onThisPage)}">${
-        toc.length
-          ? `<div class="doc-toc__inner"><p class="doc-toc__title">${escapeHtml(c.onThisPage)}</p><nav class="doc-toc__nav" data-page-toc>${tocHtml}</nav></div>`
-          : ""
-      }</aside>`;
-
-      const body = `<div class="overlay-backdrop" data-toc-backdrop hidden></div>
-      <main id="main" class="doc-layout wrap">
-        <aside class="manual__side" id="manual-toc-sheet" data-toc-sheet aria-label="${escapeHtml(c.tocLabel)}">
-          <div class="manual__side-inner">
-            <div class="manual__sheet-head">
-              <strong>${escapeHtml(c.tocLabel)}</strong>
-              <button class="glass-circle" type="button" data-toc-close aria-label="${escapeHtml(c.tocClose)}"><svg aria-hidden="true"><use href="#i-close"></use></svg></button>
-            </div>
-            ${langSwitch}
-            <label class="manual__search">
-              <svg aria-hidden="true"><use href="#i-search"></use></svg>
-              <input type="search" autocomplete="off" spellcheck="false" placeholder="${escapeHtml(c.searchPlaceholder)}" aria-label="${escapeHtml(c.searchPlaceholder)}" data-manual-search data-search-index="${escapeHtml(searchUrl)}">
-              <kbd class="manual__kbd" aria-hidden="true" data-manual-kbd>/</kbd>
-              <button class="manual__clear" type="button" data-manual-clear aria-label="${escapeHtml(c.clearSearch)}" hidden><svg aria-hidden="true"><use href="#i-close"></use></svg></button>
-            </label>
-            <div class="doc-search-results" role="listbox" aria-label="${escapeHtml(c.searchPlaceholder)}" data-search-results hidden></div>
-            <p class="manual__empty" data-manual-empty hidden>${escapeHtml(c.emptySearch)}</p>
-            ${renderSidebarTree(locale, page.slug)}
-          </div>
-        </aside>
-        <div class="doc-main">
-          ${breadcrumbHtml}
-          ${inlineToc}
-          <article class="prose doc-prose">${html}</article>
-          ${metaHtml}
-          ${pagerHtml}
+      const body = `<div id="docsView" class="docs-view">
+  <div class="docs-sidebar-backdrop" id="docsSidebarBackdrop"></div>
+  <div class="docs-shell">
+    <aside class="docs-sidebar" id="docsSidebar" aria-label="${escapeHtml(c.tocLabel)}">
+      <div class="docs-sidebar-mobile-close">
+        <span>${escapeHtml(c.tocLabel)}</span>
+        <button type="button" id="docsSidebarCloseBtn" aria-label="${escapeHtml(c.tocClose)}" style="padding:4px 8px;font-size:18px;color:var(--ink-muted)">×</button>
+      </div>
+      <div class="docs-sidebar-head">
+        <div class="docs-filter-box">
+          <span class="docs-filter-icon" aria-hidden="true">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          </span>
+          <input type="text" class="docs-filter-input" id="docsFilterInput" placeholder="${escapeHtml(c.filterPlaceholder)}" autocomplete="off" />
+          <span class="docs-filter-suffix">
+            <span class="kbd-pill" id="docsFilterSlash">/</span>
+            <button type="button" class="docs-filter-clear" id="docsFilterClear" aria-label="${escapeHtml(c.clearFilter)}">×</button>
+          </span>
         </div>
-        ${rightToc}
-      </main>
-      <button class="manual-fab" type="button" data-toc-open aria-expanded="false" aria-controls="manual-toc-sheet"><svg aria-hidden="true"><use href="#i-toc"></use></svg><span>${escapeHtml(c.tocFab)}</span></button>`;
+      </div>
+      ${renderSidebarTree(locale, page.slug)}
+      <div class="docs-filter-empty" id="docsFilterEmpty" hidden>
+        <div>${escapeHtml(c.emptyFilter)}</div>
+        <button type="button" class="docs-filter-empty-btn" id="openCmdkFromEmpty">${escapeHtml(c.openCmdk)}</button>
+      </div>
+    </aside>
+    <main id="main" class="docs-main">
+      <article class="docs-article-wrap" id="docsArticle">
+        ${breadcrumbHtml}
+        <h1 class="docs-page-title">${escapeHtml(page.title)}</h1>
+        ${page.description ? `<p class="docs-page-lead">${escapeHtml(page.description)}</p>` : ""}
+        <div class="docs-meta-row">
+          <span class="docs-meta-pill">${escapeHtml(page.sectionTitle)}</span>
+          <span>${escapeHtml(versionTag)}</span>
+          <span>·</span>
+          <span>${escapeHtml(c.docsMetaUpdated)}</span>
+        </div>
+        ${inlineToc}
+        <div class="docs-prose">${html}</div>
+        <div class="docs-article-foot">
+          <div class="docs-edit-row">
+            <a href="${escapeHtml(editUrl)}" class="docs-edit-link" target="_blank" rel="noopener noreferrer">${escapeHtml(c.editOnGithub)} ↗</a>
+            <span>${escapeHtml(c.docsFootNote)}</span>
+          </div>
+          <div class="docs-pager">${prevBtn}${nextBtn}</div>
+        </div>
+      </article>
+    </main>
+    <aside class="docs-toc" id="docsToc" aria-label="${escapeHtml(c.onThisPage)}">
+      <div class="docs-toc-title">${escapeHtml(c.onThisPage)}</div>
+      <div class="docs-toc-list" id="docsTocList">${tocLinksHtml}</div>
+      <button type="button" class="docs-top-btn" id="docsBackTopBtn">${escapeHtml(c.backTop)}</button>
+    </aside>
+  </div>
+</div>
+<button type="button" class="docs-mobile-fab" id="docsMobileFab">
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="16" y2="12"/><line x1="4" y1="18" x2="12" y2="18"/></svg>
+  <span>${escapeHtml(c.tocFab)}</span>
+</button>
+${renderCmdkModal(c, searchPlaceholder, `${orderedPages.length}${lang === "en" ? " docs" : " 篇文档"}`)}`;
 
       const pageTitle = `${page.title} · MaaPetit`;
       const outPath = urlToOutPath(url);
       await mkdir(path.dirname(outPath), { recursive: true });
       await writeFile(
         outPath,
-        shell(pageTitle, page.description, url, body, "manual", lang, {
+        shell(pageTitle, page.description, url, body, "docs", lang, {
           docSection: page.sectionId,
           altZhUrl,
           altEnUrl,
@@ -1126,7 +1266,6 @@ if (isMultiPage) {
     indexSizes[indexName] = Buffer.byteLength(indexJson, "utf8");
   }
 
-  // 旧版单页手册路径 /manual/ 与 /manual/en/ 兼容跳转页（保留历史锚点映射）
   const mapAnchors = (prefix, rawMap) =>
     Object.fromEntries(
       Object.entries(rawMap || {}).map(([anchor, targetSlug]) => [
@@ -1155,10 +1294,9 @@ if (isMultiPage) {
 
   summaryLog = `multi-page docs (zh=${pageCounts["zh-cn"]}, en=${pageCounts["en-us"]}, search-zh=${(indexSizes["search-zh.json"] / 1024).toFixed(1)}KB, search-en=${(indexSizes["search-en.json"] / 1024).toFixed(1)}KB)`;
 } else {
-  // 单页兜底模式：docs/nav.json 不存在时沿用 docs/manual.md 与 docs/manual.en.md
   await mkdir(path.join(output, "manual", "en"), { recursive: true });
   const emptyMap = new Map();
-  async function buildLegacyManual({ file, outPath, url, title, description, lang, searchPlaceholder, emptyText }) {
+  async function buildLegacyManual({ file, outPath, url, title, description, lang }) {
     const c = getCopy(lang);
     const raw = (await readFile(path.join(source, "docs", file), "utf8"))
       .replace(/^\uFEFF/, "")
@@ -1169,48 +1307,57 @@ if (isMultiPage) {
       currentRepoRel: `docs/${file}`,
       fileToUrl: emptyMap,
     });
-    const tocHtml = toc
+    const tocLinksHtml = toc
       .map(
         (item, i) =>
-          `<a class="toc-${item.depth}${i === 0 ? " is-current" : ""}" href="#${escapeHtml(item.id)}">${item.content}</a>`,
+          `<a class="docs-toc-link depth-${item.depth}${i === 0 ? " active" : ""}" href="#${escapeHtml(item.id)}">${item.content}</a>`,
       )
       .join("");
-    const langSwitch = `<div class="manual__lang" aria-label="Language">
-      <a href="/manual/"${lang === "zh-CN" ? ' aria-current="page"' : ""}>简体中文</a>
-      <a href="/manual/en/"${lang === "en" ? ' aria-current="page"' : ""}>English</a>
-    </div>`;
-    await writeFile(
-      outPath,
-      shell(
-        title,
-        description,
-        url,
-        `<div class="overlay-backdrop" data-toc-backdrop hidden></div>
-        <main id="main" class="manual wrap">
-          <aside class="manual__side" id="manual-toc-sheet" data-toc-sheet aria-label="${escapeHtml(c.tocLabel)}">
-            <div class="manual__side-inner">
-              <div class="manual__sheet-head">
-                <strong>${escapeHtml(c.tocLabel)}</strong>
-                <button class="glass-circle" type="button" data-toc-close aria-label="${escapeHtml(c.tocClose)}"><svg aria-hidden="true"><use href="#i-close"></use></svg></button>
-              </div>
-              ${langSwitch}
-              <label class="manual__search">
-                <svg aria-hidden="true"><use href="#i-search"></use></svg>
-                <input type="search" placeholder="${escapeHtml(searchPlaceholder)}" aria-label="${escapeHtml(searchPlaceholder)}" data-manual-search>
-                <kbd class="manual__kbd" aria-hidden="true" data-manual-kbd>/</kbd>
-                <button class="manual__clear" type="button" data-manual-clear aria-label="${escapeHtml(c.clearSearch)}" hidden><svg aria-hidden="true"><use href="#i-close"></use></svg></button>
-              </label>
-              <nav aria-label="${escapeHtml(c.tocLabel)}" data-manual-toc>${tocHtml}</nav>
-              <p class="manual__empty" data-manual-empty hidden>${escapeHtml(emptyText)}</p>
-            </div>
-          </aside>
-          <article class="manual__content prose">${html}</article>
-        </main>
-        <button class="manual-fab" type="button" data-toc-open aria-expanded="false" aria-controls="manual-toc-sheet"><svg aria-hidden="true"><use href="#i-toc"></use></svg><span>${escapeHtml(c.legacyTocFab)}</span></button>`,
-        "manual",
-        lang,
-      ),
-    );
+    const navLinksHtml = toc
+      .map((item, i) => `<a class="docs-nav-item${i === 0 ? " active" : ""}" href="#${escapeHtml(item.id)}">${item.content}</a>`)
+      .join("");
+    const body = `<div id="docsView" class="docs-view">
+  <div class="docs-sidebar-backdrop" id="docsSidebarBackdrop"></div>
+  <div class="docs-shell">
+    <aside class="docs-sidebar" id="docsSidebar" aria-label="${escapeHtml(c.tocLabel)}">
+      <div class="docs-sidebar-mobile-close">
+        <span>${escapeHtml(c.tocLabel)}</span>
+        <button type="button" id="docsSidebarCloseBtn" aria-label="${escapeHtml(c.tocClose)}" style="padding:4px 8px;font-size:18px;color:var(--ink-muted)">×</button>
+      </div>
+      <div class="docs-sidebar-head">
+        <div class="docs-filter-box">
+          <span class="docs-filter-icon" aria-hidden="true">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          </span>
+          <input type="text" class="docs-filter-input" id="docsFilterInput" placeholder="${escapeHtml(c.filterPlaceholder)}" autocomplete="off" />
+          <span class="docs-filter-suffix">
+            <span class="kbd-pill" id="docsFilterSlash">/</span>
+            <button type="button" class="docs-filter-clear" id="docsFilterClear" aria-label="${escapeHtml(c.clearFilter)}">×</button>
+          </span>
+        </div>
+      </div>
+      <nav class="docs-nav-tree" id="docsNavTree" aria-label="${escapeHtml(c.tocLabel)}"><div class="docs-nav-list">${navLinksHtml}</div></nav>
+      <div class="docs-filter-empty" id="docsFilterEmpty" hidden><div>${escapeHtml(c.emptyFilter)}</div></div>
+    </aside>
+    <main id="main" class="docs-main">
+      <article class="docs-article-wrap" id="docsArticle">
+        <h1 class="docs-page-title">${escapeHtml(title.replace(/ · MaaPetit$/, ""))}</h1>
+        <p class="docs-page-lead">${escapeHtml(description)}</p>
+        <div class="docs-prose">${html}</div>
+      </article>
+    </main>
+    <aside class="docs-toc" id="docsToc" aria-label="${escapeHtml(c.onThisPage)}">
+      <div class="docs-toc-title">${escapeHtml(c.onThisPage)}</div>
+      <div class="docs-toc-list" id="docsTocList">${tocLinksHtml}</div>
+      <button type="button" class="docs-top-btn" id="docsBackTopBtn">${escapeHtml(c.backTop)}</button>
+    </aside>
+  </div>
+</div>
+<button type="button" class="docs-mobile-fab" id="docsMobileFab">
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="16" y2="12"/><line x1="4" y1="18" x2="12" y2="18"/></svg>
+  <span>${escapeHtml(c.tocFab)}</span>
+</button>`;
+    await writeFile(outPath, shell(title, description, url, body, "docs", lang));
     return toc.length;
   }
 
@@ -1221,8 +1368,6 @@ if (isMultiPage) {
     title: "用户手册 · MaaPetit",
     description: "MaaPetit 使用说明：快速开始、日常领奖、自动钓鱼、常驻辅助、三大规划工作台与常见问题。",
     lang: "zh-CN",
-    searchPlaceholder: "搜索文档",
-    emptyText: "没有找到相关章节。",
   });
   const enHeadings = await buildLegacyManual({
     file: "manual.en.md",
@@ -1231,8 +1376,6 @@ if (isMultiPage) {
     title: "User Manual · MaaPetit",
     description: "MaaPetit user guide: Quick Start, Daily Claims, Auto-Fishing, Resident Assist, Built-in Workbenches, and FAQ.",
     lang: "en",
-    searchPlaceholder: "Search docs",
-    emptyText: "No matching section found.",
   });
   await writeRedirectPage({
     outPath: path.join(output, "docs", "index.html"),
@@ -1259,8 +1402,8 @@ await writeFile(
     "404 · MaaPetit",
     "页面未找到，返回 MaaPetit 首页。",
     "/",
-    `<main id="main" class="not-found wrap"><div class="not-found__row"><span class="not-found__code">404</span><span class="not-found__div" aria-hidden="true"></span><h1>没有找到这个页面</h1></div><p>请检查链接地址，或返回首页与文档中心。</p><div class="not-found__actions"><a class="btn-solid" href="/">返回首页</a><a class="btn-glass" href="${notFoundDocsHref}">查看文档</a></div></main>`,
-    "",
+    `<main id="main" class="not-found"><div class="not-found-code">404</div><h1 class="not-found-title">没有找到这个页面</h1><p class="not-found-desc">请检查链接地址，或返回首页与文档中心。</p><div class="not-found-actions"><a class="not-found-primary" href="/">返回首页</a><a class="secondary-pill" href="${notFoundDocsHref}">查看文档</a></div></main>`,
+    "not-found",
     "zh-CN",
   ),
 );

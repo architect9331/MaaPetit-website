@@ -26,9 +26,9 @@ npm run deploy
 
 ## 构建产物与回退能力概览
 
-- **双语多页文档站**：检测到源目录包含 `docs/nav.json` 时，自动渲染中文 `/docs/...` 与英文 `/en/docs/...` 全套多页文档、跨页即时搜索索引（`/docs/search-zh.json`、`/docs/search-en.json`）及完整 `sitemap.xml`。
+- **双语多页文档站**：检测到源目录包含 `docs/nav.json` 时，自动渲染中文 `/docs/...` 与英文 `/en/docs/...` 全套多页文档及 `sitemap.xml`。跨页搜索通过 `⌘K` 或 `Ctrl+K` 打开，按需加载带内容哈希的索引（`/assets/search-zh.<hash>.json`、`/assets/search-en.<hash>.json`）。
 - **历史路由与旧源仓兼容**：在 `/manual/` 与 `/manual/en/` 生成带 `legacyManualAnchors` 哈希映射的即时跳转页；当 `MAAPETIT_SOURCE_DIR` 指向不含 `docs/nav.json` 的旧版源目录时，自动回退为 `docs/manual.md` 与 `docs/manual.en.md` 单页手册模式。
-- **静态资源与 Release 快照**：复制实机截图（`docs/images/` -> `/assets/`）、应用图标（`resource/icon.png`）并自托管 `Saira Condensed` 300/400 `woff2` 字体；构建期按 `GitHub API -> 本地既有 dist/release.json -> upstream.json` 三级回退写入下载链接与发行说明快照，确保无 JS 环境下也可直接下载最新版本。
+- **静态资源与 Release 快照**：页面使用系统字体栈。构建时压缩实机截图和官网素材，在 `/assets/` 输出带内容哈希的文件。构建按 `GitHub API → 本地既有 dist/release.json → upstream.json` 三级回退写入发行快照，并将可用的 Windows x64 与 Windows ARM64 下载地址注入首页。缺少对应安装包时，下载入口指向发行页面。Linux 和 macOS 显示「适配中」。
 
 ## 仓库文档
 

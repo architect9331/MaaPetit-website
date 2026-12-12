@@ -7,7 +7,6 @@
     "deploy": "npm run build && cf deploy --prebuilt"
   },
   "dependencies": {
-    "@fontsource/saira-condensed": "5.3.1",
     "marked": "17.0.1"
   },
   "devDependencies": {

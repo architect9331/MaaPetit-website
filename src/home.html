@@ -1,533 +1,169 @@
 <main id="main">
-  <!-- 1. 首屏 100svh 沉浸式 3D 三联屏空间舞台 -->
-  <section class="hero" id="download" aria-labelledby="hero-title">
-    <div class="hero__head">
-      <h1 id="hero-title" class="blur-in" style="--bi:0">MaaPetit</h1>
-      <p class="hero__sub blur-in" style="--bi:1">《星布谷地》小助手，自动日常、三场景钓鱼、常驻探索，内置三大离线规划工作台</p>
+  <!-- ================= SCREEN 1: 100vh HORIZON OPENING HERO ================= -->
+  <section id="top" class="hero" aria-labelledby="hero-title">
+    <div class="hero-sky" id="heroSky"
+      data-const-flower="{{ASSET_CONST_FLOWER}}"
+      data-const-fish="{{ASSET_CONST_FISH}}"
+      data-const-star="{{ASSET_CONST_STAR}}"
+      data-cloud-rod="{{ASSET_CLOUD_ROD}}"
+      data-cloud-axe="{{ASSET_CLOUD_AXE}}"
+      data-cloud-shovel="{{ASSET_CLOUD_SHOVEL}}">
+      <div class="sky-bg sky-bg-day" id="bgDay" style="background-image:url('{{ASSET_HERO_BG_DAY}}')"></div>
+      <div class="sky-bg sky-bg-night" id="bgNight" style="background-image:url('{{ASSET_HERO_BG_NIGHT}}')"></div>
+      <div class="day-sunbeams" aria-hidden="true"></div>
+      <canvas id="skyCanvas" class="sky-canvas" aria-hidden="true"></canvas>
     </div>
 
-    <!-- 真 3D 三联屏弧形软件窗口轮播（10 张真实 Windows 11 客户端截图，零 macOS 圆点） -->
-    <div class="triptych blur-in" style="--bi:0" data-triptych aria-label="客户端 3D 实机界面预览">
-      <button type="button" class="triptych__arrow triptych__arrow--prev" data-trip-prev aria-label="上一张界面截图"><svg aria-hidden="true"><use href="#i-chev-left"></use></svg></button>
-      <div class="triptych__world" data-trip-world>
-        <div class="triptych__rig" data-trip-rig>
-          <!-- 0: 初始中央主屏（暗色 overview-dark.png / 浅色 overview-light.png） -->
-          <div class="triptych__card" data-trip-card="0" data-slot="center" data-key="overview" data-title="主界面" data-caption="左侧日常与钓鱼任务预设，右侧日切倒计时、三大工作台入口与常驻辅助开关。" data-light-src="/assets/overview-light.png" data-dark-src="/assets/overview-dark.png">
-            <div class="triptych__inner">
-              <img src="/assets/overview-dark.png" alt="MaaPetit 主界面：左侧任务队列与预设页签，右侧日切倒计时与快捷工作台" width="1440" height="900" fetchpriority="high" decoding="async">
-              <span class="triptych__glare" aria-hidden="true"></span>
+    <div class="hero-scrim" aria-hidden="true"></div>
+
+    <!-- Gentle Curved Little-Planet Arc -->
+    <svg class="planet-arc" viewBox="0 0 1440 120" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M0,118 Q720,8 1440,118 L1440,120 L0,120 Z"/>
+    </svg>
+
+    <div class="hero-content">
+      <div class="hero-main-row">
+        <!-- Lower-Left: Real App Logo + MaaPetit + Superscript Version + Verbatim Slogan -->
+        <div class="hero-brand-col">
+          <div class="hero-title-lockup">
+            <img src="/assets/icon.png" alt="MaaPetit 图标" class="hero-app-logo" width="50" height="50" decoding="async" />
+            <div class="hero-title-sup-wrap">
+              <h1 id="hero-title" class="hero-title">MaaPetit</h1>
+              <span class="hero-version-sup" data-release-version>{{VERSION}}</span>
             </div>
           </div>
-          <!-- 1: 初始右翼 -->
-          <div class="triptych__card" data-trip-card="1" data-slot="right" data-key="flower" data-title="花朵杂交" data-caption="数量与 5×5 / 7×7 / 9×9 地形双约束排阵求解，支持涂抹障碍与严格防串色估算。">
-            <div class="triptych__inner">
-              <img src="/assets/flower-workbench.png" alt="花朵杂交工作台" width="1440" height="900" loading="eager" decoding="async" data-light-capture>
-              <span class="triptych__glare" aria-hidden="true"></span>
+          <p class="hero-slogan">《星布谷地》开源小助手，替你打理繁琐日常，专心享受星海田园</p>
+        </div>
+
+        <!-- Lower-Right: COMPONENT 03 Split Download Pill + Mirror酱 Pill -->
+        <div class="hero-cta-row">
+          <div class="split-btn-wrap" id="dlWrap">
+            <div class="split-pill">
+              <a class="split-main" id="dlMainBtn" data-dl-platform="win-x64" href="{{DOWNLOAD_WIN_X64}}">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                  <polyline points="7 10 12 15 17 10"/>
+                  <line x1="12" y1="15" x2="12" y2="3"/>
+                </svg>
+                <span id="dlMainLabel">Windows x64 下载</span>
+              </a>
+              <span class="split-divider" aria-hidden="true"></span>
+              <button type="button" class="split-caret" id="dlCaretBtn" aria-label="选择下载架构与版本" aria-expanded="false" aria-controls="dlMenu">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="6 9 12 15 18 9"/>
+                </svg>
+              </button>
+            </div>
+
+            <div class="dl-dropdown" role="menu" id="dlMenu">
+              <a class="dl-option" data-dl-platform="win-x64" href="{{DOWNLOAD_WIN_X64}}" role="menuitem">
+                <span>Windows x64</span>
+                <svg class="dl-dl-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              </a>
+              <a class="dl-option" data-dl-platform="win-arm64" href="{{DOWNLOAD_WIN_ARM64}}" role="menuitem">
+                <span>Windows ARM64</span>
+                <svg class="dl-dl-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              </a>
+              <div class="dl-option dl-option-disabled" aria-disabled="true">
+                <span>Linux</span>
+                <span class="dl-status-pill">适配中</span>
+              </div>
+              <div class="dl-option dl-option-disabled" aria-disabled="true">
+                <span>macOS</span>
+                <span class="dl-status-pill">适配中</span>
+              </div>
+              <div class="dl-sep"></div>
+              <a class="dl-option dl-option-muted" href="https://github.com/architect9331/MaaPetit/releases" target="_blank" rel="noopener noreferrer" role="menuitem">
+                <span>查看全部历史发行版</span>
+                <span style="font-size:12px;opacity:.7">↗</span>
+              </a>
             </div>
           </div>
-          <!-- 2..8: 队列其余实机截图 -->
-          <div class="triptych__card" data-trip-card="2" data-slot="far-right" data-key="assist" data-title="常驻辅助" data-caption="默认 F9 或鼠标侧键一键启停，11 项探索与领奖辅助独立勾选、即时保存。">
-            <div class="triptych__inner">
-              <img src="/assets/resident-assist.png" alt="常驻辅助分类管理界面" width="1440" height="900" loading="lazy" decoding="async" data-light-capture>
-              <span class="triptych__glare" aria-hidden="true"></span>
-            </div>
-          </div>
-          <div class="triptych__card" data-trip-card="3" data-slot="hidden" data-key="crop" data-title="农作物" data-caption="17 种作物、68 种焕彩果王九宫格诱变阵与保底计数一屏速查。">
-            <div class="triptych__inner">
-              <img src="/assets/crop-workbench.png" alt="农作物与堆肥规划工作台" width="1440" height="900" loading="lazy" decoding="async" data-light-capture>
-              <span class="triptych__glare" aria-hidden="true"></span>
-            </div>
-          </div>
-          <div class="triptych__card" data-trip-card="4" data-slot="hidden" data-key="fertilizer" data-title="肥料桶" data-caption="堆肥桶隐藏 N-P-K 与数量分计算器，一键给出零溢出凑档方案。">
-            <div class="triptych__inner">
-              <img src="/assets/crop-fertilizer.png" alt="肥料桶 N-P-K 零溢出配比计算器" width="1440" height="900" loading="lazy" decoding="async" data-light-capture>
-              <span class="triptych__glare" aria-hidden="true"></span>
-            </div>
-          </div>
-          <div class="triptych__card" data-trip-card="5" data-slot="hidden" data-key="cooking" data-title="料理图鉴" data-caption="全量 165 道料理按分类、厨具、品质、8 种 Buff 与恢复力气多维速查。">
-            <div class="triptych__inner">
-              <img src="/assets/cooking-workbench.png" alt="料理食谱全量图鉴工作台" width="1440" height="900" loading="lazy" decoding="async" data-light-capture>
-              <span class="triptych__glare" aria-hidden="true"></span>
-            </div>
-          </div>
-          <div class="triptych__card" data-trip-card="6" data-slot="hidden" data-key="pantry" data-title="食材反查" data-caption="宽屏双栏手头食材反查，自动推导父类，内置钓鱼 / 赶海巡逻自给快捷场景。">
-            <div class="triptych__inner">
-              <img src="/assets/cooking-pantry.png" alt="手头食材反查工作台" width="1440" height="900" loading="lazy" decoding="async" data-light-capture>
-              <span class="triptych__glare" aria-hidden="true"></span>
-            </div>
-          </div>
-          <div class="triptych__card" data-trip-card="7" data-slot="hidden" data-key="add-task" data-title="添加任务" data-caption="按日常领取、游戏启停与自动钓鱼分类组合任务，支持拖拽排序与多配置页签。">
-            <div class="triptych__inner">
-              <img src="/assets/add-task.png" alt="添加任务面板" width="1440" height="900" loading="lazy" decoding="async" data-light-capture>
-              <span class="triptych__glare" aria-hidden="true"></span>
-            </div>
-          </div>
-          <div class="triptych__card" data-trip-card="8" data-slot="far-left" data-key="theme" data-title="主题外观" data-caption="内置多语言、浅 / 深模式与 8 套官方强调色，支持自定义强调色与背景图片。">
-            <div class="triptych__inner">
-              <img src="/assets/settings-appearance.png" alt="外观设置界面" width="1440" height="900" loading="lazy" decoding="async" data-light-capture>
-              <span class="triptych__glare" aria-hidden="true"></span>
-            </div>
-          </div>
-          <!-- 9: 初始左翼 -->
-          <div class="triptych__card" data-trip-card="9" data-slot="left" data-key="fishing" data-title="自动钓鱼" data-caption="海岸巡逻自动钓鱼：支持全部、金边优先或仅金边策略，零饥饿自动吃食物并汇总渔获。">
-            <div class="triptych__inner">
-              <img src="/assets/fishing-coastal.png" alt="海岸巡逻自动钓鱼配置与渔获统计界面" width="1440" height="900" loading="eager" decoding="async" data-light-capture>
-              <span class="triptych__glare" aria-hidden="true"></span>
-            </div>
-          </div>
+
+          <a class="secondary-pill" href="https://mirrorchyan.com/zh/projects?rid=MaaPetit&amp;source=maapetit_website" target="_blank" rel="noopener noreferrer">
+            Mirror酱高速下载
+          </a>
         </div>
       </div>
-      <button type="button" class="triptych__arrow triptych__arrow--next" data-trip-next aria-label="下一张界面截图"><svg aria-hidden="true"><use href="#i-chev-right"></use></svg></button>
-    </div>
 
-    <!-- 舞台下方极低调指示器与控件 -->
-    <div class="trip-bar blur-in" style="--bi:2">
-      <span class="trip-bar__label"><strong data-trip-title>主界面</strong><span class="mono" data-trip-count>1 / 10</span></span>
-      <div class="trip-dots" role="tablist" aria-label="快速切换实机截图" data-trip-dots>
-        <button type="button" class="trip-dot is-active" role="tab" aria-selected="true" tabindex="0" data-trip-go="0" aria-label="主界面" title="主界面"></button>
-        <button type="button" class="trip-dot" role="tab" aria-selected="false" tabindex="-1" data-trip-go="1" aria-label="花朵杂交" title="花朵杂交"></button>
-        <button type="button" class="trip-dot" role="tab" aria-selected="false" tabindex="-1" data-trip-go="2" aria-label="常驻辅助" title="常驻辅助"></button>
-        <button type="button" class="trip-dot" role="tab" aria-selected="false" tabindex="-1" data-trip-go="3" aria-label="农作物" title="农作物"></button>
-        <button type="button" class="trip-dot" role="tab" aria-selected="false" tabindex="-1" data-trip-go="4" aria-label="肥料桶" title="肥料桶"></button>
-        <button type="button" class="trip-dot" role="tab" aria-selected="false" tabindex="-1" data-trip-go="5" aria-label="料理图鉴" title="料理图鉴"></button>
-        <button type="button" class="trip-dot" role="tab" aria-selected="false" tabindex="-1" data-trip-go="6" aria-label="食材反查" title="食材反查"></button>
-        <button type="button" class="trip-dot" role="tab" aria-selected="false" tabindex="-1" data-trip-go="7" aria-label="添加任务" title="添加任务"></button>
-        <button type="button" class="trip-dot" role="tab" aria-selected="false" tabindex="-1" data-trip-go="8" aria-label="主题外观" title="主题外观"></button>
-        <button type="button" class="trip-dot" role="tab" aria-selected="false" tabindex="-1" data-trip-go="9" aria-label="自动钓鱼" title="自动钓鱼"></button>
-      </div>
-      <div class="trip-bar__tools">
-        <button class="util-btn util-btn--icon" type="button" data-trip-zoom aria-label="全屏放大查看当前截图" title="全屏放大"><svg aria-hidden="true"><use href="#i-expand"></use></svg></button>
-      </div>
-    </div>
-
-    <!-- 主 CTA 行：极光彩虹流光主钮 + Mirror酱毛玻璃 + 其他平台彩蛋钮 -->
-    <div class="cta-row blur-in" style="--bi:3">
-      <a class="btn-aurora" data-download href="{{DOWNLOAD_URL}}">
-        <span class="btn-aurora__glow" aria-hidden="true"></span>
-        <span class="btn-aurora__ring" aria-hidden="true"></span>
-        <span class="btn-aurora__core">
-          <svg class="btn-aurora__win" aria-hidden="true"><use href="#i-windows"></use></svg>
-          <span class="btn-aurora__text">
-            <strong>Windows x64 下载</strong>
-            <span class="mono" data-dl-sub>{{DL_SUB}}</span>
+      <div class="hero-bottom-bar">
+        <a href="#features" class="scroll-hint">
+          <span class="scroll-hint-label">向下探索功能</span>
+          <span class="scroll-hint-arrow" aria-hidden="true">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline class="chev-top" points="4 4.5 8 8.5 12 4.5"/>
+              <polyline class="chev-bot" points="4 9 8 13 12 9"/>
+            </svg>
           </span>
-        </span>
-      </a>
-
-      <a class="cta-glass cta-glass--mirror" href="https://mirrorchyan.com/zh/projects?rid=MaaPetit&amp;source=maapetit_website" target="_blank" rel="noopener noreferrer">
-        <svg aria-hidden="true"><use href="#i-bolt"></use></svg>
-        <span>
-          <em>已有 Mirror酱 CDK？</em>
-          <strong>前往 Mirror酱 高速下载</strong>
-        </span>
-      </a>
-
-      <button type="button" class="cta-glass cta-glass--other" data-other-os>
-        <span>
-          <strong>其他平台</strong>
-          <span>macOS · Linux</span>
-        </span>
-      </button>
-    </div>
-
-    <!-- 底部高通透毛玻璃 4 键操作坞（Dock）+ 锚点弹出浮卡 -->
-    <nav class="dock blur-in" style="--bi:4" aria-label="快捷入口">
-      <div class="dock__item">
-        <a class="dock-btn dock-btn--highlight" href="/docs/manual/"><svg aria-hidden="true"><use href="#i-book"></use></svg><span>使用文档</span></a>
+        </a>
       </div>
-
-      <div class="dock__item">
-        <button type="button" class="dock-btn" data-pop-trigger="qq" aria-expanded="false" aria-controls="pop-qq"><svg aria-hidden="true"><use href="#i-qq"></use></svg><span>QQ 群</span></button>
-        <div class="popover" id="pop-qq" role="dialog" aria-label="QQ 交流群列表" data-popover="qq" hidden>
-          <p class="popover__head">加入 QQ 交流群</p>
-          <button type="button" class="pop-row" data-copy="1131051992" data-copy-name="用户 QQ 1 群">
-            <span><strong>用户 1 群</strong><small class="mono">1131051992</small></span>
-            <span class="pop-row__act"><svg aria-hidden="true"><use href="#i-copy"></use></svg><span data-copy-label>复制</span></span>
-          </button>
-          <button type="button" class="pop-row" data-copy="1139251633" data-copy-name="用户 QQ 2 群">
-            <span><strong>用户 2 群</strong><small class="mono">1139251633</small></span>
-            <span class="pop-row__act"><svg aria-hidden="true"><use href="#i-copy"></use></svg><span data-copy-label>复制</span></span>
-          </button>
-          <button type="button" class="pop-row" data-copy="1129074063" data-copy-name="用户 QQ 3 群">
-            <span><strong>用户 3 群</strong><small class="mono">1129074063</small></span>
-            <span class="pop-row__act"><svg aria-hidden="true"><use href="#i-copy"></use></svg><span data-copy-label>复制</span></span>
-          </button>
-          <button type="button" class="pop-row" data-copy="1136899996" data-copy-name="开发 QQ 群">
-            <span><strong>开发群</strong><small class="mono">1136899996</small></span>
-            <span class="pop-row__act"><svg aria-hidden="true"><use href="#i-copy"></use></svg><span data-copy-label>复制</span></span>
-          </button>
-          <a class="pop-link" href="https://qqbot.maanikki.cn/dev-verify" target="_blank" rel="noopener noreferrer"><span>开发群 GitHub 验证入口</span><svg aria-hidden="true"><use href="#i-arrow-up-right"></use></svg></a>
-        </div>
-      </div>
-
-      <div class="dock__item">
-        <a class="dock-btn" href="https://github.com/architect9331/MaaPetit" target="_blank" rel="noopener noreferrer"><svg aria-hidden="true"><use href="#i-github"></use></svg><span>GitHub<small class="mono" data-stars>{{STARS_DOCK}}</small></span></a>
-      </div>
-
-      <div class="dock__item">
-        <button type="button" class="dock-btn" data-pop-trigger="links" aria-expanded="false" aria-controls="pop-links"><svg aria-hidden="true"><use href="#i-link"></use></svg><span>友情链接</span></button>
-        <div class="popover" id="pop-links" role="dialog" aria-label="生态与友情链接" data-popover="links" hidden>
-          <p class="popover__head">MAA 生态与链接</p>
-          <a class="pop-link" href="https://github.com/MaaXYZ/MaaFramework" target="_blank" rel="noopener noreferrer"><span>MaaFramework</span><svg aria-hidden="true"><use href="#i-arrow-up-right"></use></svg></a>
-          <a class="pop-link" href="https://github.com/MistEO/MXU" target="_blank" rel="noopener noreferrer"><span>MXU</span><svg aria-hidden="true"><use href="#i-arrow-up-right"></use></svg></a>
-          <a class="pop-link" href="https://maanikki.cn/" target="_blank" rel="noopener noreferrer"><span>MaaNikki</span><svg aria-hidden="true"><use href="#i-arrow-up-right"></use></svg></a>
-          <a class="pop-link" href="https://maaend.com/" target="_blank" rel="noopener noreferrer"><span>MaaEnd</span><svg aria-hidden="true"><use href="#i-arrow-up-right"></use></svg></a>
-          <a class="pop-link" href="https://mirrorchyan.com/zh/projects?rid=MaaPetit&amp;source=maapetit_website" target="_blank" rel="noopener noreferrer"><span>Mirror酱</span><svg aria-hidden="true"><use href="#i-arrow-up-right"></use></svg></a>
-          <a class="pop-link" href="/en/docs/"><span>English Docs</span><svg aria-hidden="true"><use href="#i-arrow"></use></svg></a>
-        </div>
-      </div>
-    </nav>
-
-    <div class="hero__foot blur-in" style="--bi:4">
-      <p class="hero__note">MaaPetit 以 AGPL-3.0 开源<span class="meta-dot" aria-hidden="true">·</span><span class="mono nowrap">距 06:00 日切 <b data-clock-reset>--</b></span><span class="meta-dot" aria-hidden="true">·</span><span class="mono nowrap">格连<span data-clock-market-period>菜市</span> <b data-clock-market>--</b></span></p>
-      <a class="hero__scroll" href="#fishing"><span>向下探索功能详解</span><svg aria-hidden="true"><use href="#i-arrow-down"></use></svg></a>
     </div>
   </section>
 
-  <!-- 2. 多场景自动钓鱼 -->
-  <section class="section wrap" id="fishing" aria-labelledby="fishing-title">
-    <div class="glass-panel fishing__grid reveal-3d">
-      <div class="fishing__copy">
-        <p class="eyebrow mono">01 / AUTO-FISHING</p>
-        <h2 id="fishing-title">多场景自动钓鱼</h2>
-        <p class="section__sub">覆盖海岸巡逻、星空街市拱桥巡航与淡水定点垂钓。自动识鱼影、闭环瞄准抛竿、红线张力泄力防断线，收竿自动汇总本轮渔获。</p>
-
-        <div class="mode-list" role="tablist" aria-label="自动钓鱼模式">
-          <button type="button" class="mode-item is-active" id="fish-tab-coastal" role="tab" aria-selected="true" aria-controls="fish-spec-panel" tabindex="0" data-fish-mode="coastal">
-            <span class="num-circle mono" aria-hidden="true">01</span>
-            <span class="mode-item__body">
-              <strong>海岸巡逻钓鱼</strong>
-              <span>离线 AI 全天候识别海域与木码头，沿深水分界线巡逻，遇礁石尽头自动掉头往返。</span>
-            </span>
-          </button>
-          <button type="button" class="mode-item" id="fish-tab-market" role="tab" aria-selected="false" aria-controls="fish-spec-panel" tabindex="-1" data-fish-mode="market">
-            <span class="num-circle mono" aria-hidden="true">02</span>
-            <span class="mode-item__body">
-              <strong>星空街市绕桥</strong>
-              <span>围绕拱桥四个桥角按 H 形路线往返巡航，内置运河专属识鱼、抢鱼回避与防游走收竿。</span>
-            </span>
-          </button>
-          <button type="button" class="mode-item" id="fish-tab-fixed" role="tab" aria-selected="false" aria-controls="fish-spec-panel" tabindex="-1" data-fish-mode="fixed">
-            <span class="num-circle mono" aria-hidden="true">03</span>
-            <span class="mode-item__body">
-              <strong>定点垂钓与续航</strong>
-              <span>适配淡水河塘与皇家蓝水池，跳过新图鉴气泡，背包满或快捷食物耗尽自动安全停机。</span>
-            </span>
-          </button>
-        </div>
-
-        <a class="text-link" href="/docs/manual/features/fishing/"><span>查看钓鱼详解</span><svg aria-hidden="true"><use href="#i-arrow"></use></svg></a>
+  <!-- ================= SCREEN 2: 3-TAB SHOWCASE STAGE + RAIL ================= -->
+  <section id="features" class="showcase-section" aria-labelledby="featTitle" tabindex="-1"
+    data-doc-fishing="/docs/manual/features/fishing/"
+    data-doc-workbenches="/docs/manual/features/workbenches/"
+    data-doc-resident-assist="/docs/manual/features/resident-assist/"
+    data-shot-fishing-coastal="{{ASSET_FISHING_COASTAL}}"
+    data-shot-overview-light="{{ASSET_OVERVIEW_LIGHT}}"
+    data-shot-overview-dark="{{ASSET_OVERVIEW_DARK}}"
+    data-shot-add-task="{{ASSET_ADD_TASK}}"
+    data-shot-crop-workbench="{{ASSET_CROP_WORKBENCH}}"
+    data-shot-crop-fertilizer="{{ASSET_CROP_FERTILIZER}}"
+    data-shot-flower-workbench="{{ASSET_FLOWER_WORKBENCH}}"
+    data-shot-cooking-workbench="{{ASSET_COOKING_WORKBENCH}}"
+    data-shot-cooking-pantry="{{ASSET_COOKING_PANTRY}}"
+    data-shot-resident-assist="{{ASSET_RESIDENT_ASSIST}}">
+    <div class="seg-wrap">
+      <div class="segmented-control" id="segControl" role="tablist" aria-label="核心功能分类">
+        <div class="seg-indicator" id="segIndicator" aria-hidden="true"></div>
+        <button type="button" class="seg-btn active" role="tab" aria-selected="true" data-tab="0"><span class="seg-label-full">自动钓鱼与日常</span><span class="seg-label-short">钓鱼日常</span></button>
+        <button type="button" class="seg-btn" role="tab" aria-selected="false" data-tab="1"><span class="seg-label-full">三大离线规划工作台</span><span class="seg-label-short">规划工作台</span></button>
+        <button type="button" class="seg-btn" role="tab" aria-selected="false" data-tab="2"><span class="seg-label-full">11 项常驻探索辅助</span><span class="seg-label-short">探索辅助</span></button>
       </div>
+    </div>
 
-      <div class="fishing__visual">
-        <div class="shot-3d" data-tilt>
-          <img src="/assets/fishing-coastal.png" alt="海岸巡逻自动钓鱼配置与渔获统计界面" width="1440" height="900" loading="lazy" decoding="async" data-zoomable data-light-capture data-zoom-group="fishing" data-zoom-title="海岸巡逻自动钓鱼">
-          <span class="shot-3d__glare" aria-hidden="true"></span>
+    <div class="showcase-stage-grid">
+      <!-- Left: Clean Unobstructed Client Stage -->
+      <div class="stage-canvas">
+        <div class="screenshot-frame" id="shotFrame" title="点击放大查看原图">
+          <img id="shotImg" src="{{ASSET_FISHING_COASTAL}}" alt="MaaPetit 客户端实机截图" width="1440" height="900" loading="lazy" decoding="async" />
+          <img id="shotImgNext" class="shot-img-next" alt="" aria-hidden="true" />
+          <span class="shot-zoom-hint" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/>
+              <line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/>
+            </svg>
+          </span>
         </div>
-
-        <dl class="spec-bar" id="fish-spec-panel" role="tabpanel" aria-labelledby="fish-tab-coastal">
-          <div class="spec-bar__cell"><dt data-spec-k="0">鱼影筛选</dt><dd data-spec-v="0">全部 / 金边优先 / 仅金边</dd></div>
-          <div class="spec-bar__cell"><dt data-spec-k="1">巡航路径</dt><dd data-spec-v="1">深水线 + 栈桥绕行</dd></div>
-          <div class="spec-bar__cell"><dt data-spec-k="2">安全保护</dt><dd data-spec-v="2">红线泄力 · Z 键进食</dd></div>
-        </dl>
-
-        <div class="panel-foot">
-          <span>点击截图可全屏查看</span>
-          <div class="panel-foot__tools">
-            <button class="util-btn util-btn--icon" type="button" data-zoom-src="/assets/fishing-coastal.png" data-zoom-title="海岸巡逻自动钓鱼" data-zoom-caption="选好鱼影策略与自动吃食物，站在海边或街市桥边即可开钓。" data-zoom-light="true" aria-label="放大查看自动钓鱼界面"><svg aria-hidden="true"><use href="#i-expand"></use></svg></button>
+        <div class="stage-caption-bar">
+          <div class="stage-caption-text">
+            <span class="stage-caption-title" id="shotCaption">海岸巡逻钓鱼</span>
+            <span class="stage-caption-hint">点击画面放大查看</span>
+            <span class="stage-caption-mobile-hint">左右滑动切换 · 点击放大</span>
+          </div>
+          <div class="gallery-controls">
+            <button type="button" class="gal-btn" id="prevShot" aria-label="上一张截图">‹</button>
+            <span class="gal-counter" id="shotCounter">1 / 3</span>
+            <button type="button" class="gal-btn" id="nextShot" aria-label="下一张截图">›</button>
           </div>
         </div>
       </div>
-    </div>
-  </section>
 
-  <!-- 3. 三大离线规划工作台（12 列非对称毛玻璃画廊 + 3D 倾角） -->
-  <section class="section wrap" id="workbenches" aria-labelledby="wb-title">
-    <header class="section__head reveal-3d">
-      <p class="eyebrow mono">02 / WORKBENCHES</p>
-      <h2 id="wb-title">三大离线规划工作台</h2>
-      <p class="section__sub">内置于客户端右侧，不切网页、不卡游戏，收集进度保存在本地，软件更新不丢失。</p>
-    </header>
-
-    <div class="wb-grid">
-      <article class="glass-card wb-card wb-card--full reveal-3d" data-wb-card>
-        <div class="wb-card__info">
-          <div class="wb-card__top">
-            <span class="num-circle mono" aria-hidden="true">01</span>
-            <div class="seg" role="group" aria-label="农作物工作台视图">
-              <button type="button" class="seg__btn is-active" data-wb-src="/assets/crop-workbench.png" data-wb-title="农作物工作台 · 焕彩果王" data-wb-alt="农作物与堆肥工作台：17 种作物与 68 种焕彩果王诱变阵" aria-pressed="true">果王诱变</button>
-              <button type="button" class="seg__btn" data-wb-src="/assets/crop-fertilizer.png" data-wb-title="肥料桶 · N-P-K 零溢出配比" data-wb-alt="肥料桶隐藏 N-P-K 零溢出凑档配比计算器" aria-pressed="false">肥料桶配比</button>
-            </div>
-          </div>
-          <h3>农作物与堆肥</h3>
-          <p>覆盖 17 种作物与 68 种焕彩果王（含 17 种稀有材质），提供九宫格颜色诱变权重与普通果王保底计数（第 5 次 100% 必出焕彩）。内置堆肥桶隐藏 N-P-K 零溢出配比计算器、格连菜市 12:00 / 20:00 收益分配与 153 种果实图鉴。</p>
-          <a class="text-link" href="/docs/manual/features/workbenches/"><span>查看手册详解</span><svg aria-hidden="true"><use href="#i-arrow"></use></svg></a>
+      <!-- Right: 1-to-1 Synced Interactive Feature Rail -->
+      <div class="feature-rail">
+        <h2 class="feature-title" id="featTitle">多场景自动钓鱼与日常</h2>
+        <p class="feature-summary" id="featSummary">覆盖海岸巡逻、星空街市绕桥与淡水定点垂钓，搭配日常领奖与任务队列自由编排。</p>
+        <div class="rail-list" id="railList" role="tablist" aria-label="功能详情切换"></div>
+        <div class="mobile-rail-panel" id="mobileRailPanel">
+          <div class="mobile-rail-pills" id="mobileRailPills" role="tablist" aria-label="功能子项切换"></div>
+          <div class="mobile-rail-card" id="mobileRailCard"></div>
         </div>
-        <div class="shot-3d" data-tilt>
-          <img src="/assets/crop-workbench.png" alt="农作物与堆肥工作台：17 种作物与 68 种焕彩果王诱变阵" width="1440" height="900" loading="lazy" decoding="async" data-wb-img data-zoomable data-light-capture data-zoom-group="wb" data-zoom-title="农作物工作台 · 焕彩果王">
-          <span class="shot-3d__glare" aria-hidden="true"></span>
-        </div>
-      </article>
-
-      <article class="glass-card wb-card reveal-3d" style="--stagger:1">
-        <div class="shot-3d" data-tilt>
-          <img src="/assets/flower-workbench.png" alt="花朵杂交工作台：空间与数量双约束排阵求解器" width="1440" height="900" loading="lazy" decoding="async" data-zoomable data-light-capture data-zoom-group="wb" data-zoom-title="花朵杂交工作台">
-          <span class="shot-3d__glare" aria-hidden="true"></span>
-        </div>
-        <div class="wb-card__info">
-          <div class="wb-card__top"><span class="num-circle mono" aria-hidden="true">02</span></div>
-          <h3>花朵杂交</h3>
-          <p>覆盖常驻、星海与赛季全花系，支持多代杂交树反查、5×5 / 7×7 / 9×9 自由地形障碍涂抹与严格防串色排阵求解，实时估算次日产出期望分布。</p>
-          <a class="text-link" href="/docs/manual/features/workbenches/"><span>查看手册详解</span><svg aria-hidden="true"><use href="#i-arrow"></use></svg></a>
-        </div>
-      </article>
-
-      <article class="glass-card wb-card reveal-3d" style="--stagger:2" data-wb-card>
-        <div class="shot-3d" data-tilt>
-          <img src="/assets/cooking-pantry.png" alt="手头食材反查：宽屏双栏实时匹配可做料理" width="1440" height="900" loading="lazy" decoding="async" data-wb-img data-zoomable data-light-capture data-zoom-group="wb" data-zoom-title="料理工作台 · 食材反查">
-          <span class="shot-3d__glare" aria-hidden="true"></span>
-        </div>
-        <div class="wb-card__info">
-          <div class="wb-card__top">
-            <span class="num-circle mono" aria-hidden="true">03</span>
-            <div class="seg" role="group" aria-label="料理工作台视图">
-              <button type="button" class="seg__btn is-active" data-wb-src="/assets/cooking-pantry.png" data-wb-title="料理工作台 · 食材反查" data-wb-alt="手头食材反查：宽屏双栏实时匹配可做料理" aria-pressed="true">食材反查</button>
-              <button type="button" class="seg__btn" data-wb-src="/assets/cooking-workbench.png" data-wb-title="料理工作台 · 165 道全量图鉴" data-wb-alt="料理食谱工作台：全量 165 道料理多维速查" aria-pressed="false">165 道图鉴</button>
-            </div>
-          </div>
-          <h3>料理食谱</h3>
-          <p>收录全量 165 道料理与 8 种增益触发概率。宽屏双栏食材反查自动推导父类，内置钓鱼 / 赶海巡逻自给等 4 套快捷场景，同步提示只差 1 料的食谱。</p>
-          <a class="text-link" href="/docs/manual/features/workbenches/"><span>查看手册详解</span><svg aria-hidden="true"><use href="#i-arrow"></use></svg></a>
-        </div>
-      </article>
-    </div>
-  </section>
-
-  <!-- 4. 常驻辅助 F9 机械键帽 + 4 列能力矩阵 -->
-  <section class="section wrap" id="features" aria-labelledby="features-title">
-    <div class="glass-panel assist reveal-3d" id="assist">
-      <div class="assist__copy">
-        <p class="eyebrow mono">03 / CAPABILITIES</p>
-        <h2 id="features-title">11 项常驻探索辅助</h2>
-        <p class="section__sub">手动跑图时按全局快捷键或鼠标侧键一键启停，运行日常任务队列期间自动暂停避让。按下键帽试一试：</p>
-
-        <div class="assist-panel" data-assist-demo>
-          <div class="assist-panel__bar">
-            <button type="button" class="keycap is-on" data-assist-master aria-pressed="true">
-              <span class="keycap__cap mono">F9</span>
-              <span class="keycap__led" aria-hidden="true"></span>
-              <span data-assist-state>运行中</span>
-            </button>
-            <span class="assist-panel__count mono" data-assist-count>11 / 11</span>
-          </div>
-          <div class="assist-pills" role="group" aria-label="11 项常驻辅助开关演示">
-            <button type="button" class="pill is-on" aria-pressed="true">自动对话</button>
-            <button type="button" class="pill is-on" aria-pressed="true">自动拾取</button>
-            <button type="button" class="pill is-on" aria-pressed="true">自动提竿</button>
-            <button type="button" class="pill is-on" aria-pressed="true">自动吃食物</button>
-            <button type="button" class="pill is-on" aria-pressed="true">自动跳跃</button>
-            <button type="button" class="pill is-on" aria-pressed="true">自动赶海</button>
-            <button type="button" class="pill is-on" aria-pressed="true">自动捕虫</button>
-            <button type="button" class="pill is-on" aria-pressed="true">自动节奏挑战</button>
-            <button type="button" class="pill is-on" aria-pressed="true">辅助做菜</button>
-            <button type="button" class="pill is-on" aria-pressed="true">足迹手册领奖</button>
-            <button type="button" class="pill is-on" aria-pressed="true">万象收藏领奖</button>
-          </div>
-        </div>
-
-        <a class="text-link" href="/docs/manual/features/resident-assist/"><span>查看常驻辅助详解</span><svg aria-hidden="true"><use href="#i-arrow"></use></svg></a>
-      </div>
-
-      <div class="shot-3d" data-tilt>
-        <img src="/assets/resident-assist.png" alt="常驻辅助分类管理弹窗" width="1440" height="900" loading="lazy" decoding="async" data-zoomable data-light-capture data-zoom-group="assist" data-zoom-title="常驻探索辅助 · 11 项分类管理">
-        <span class="shot-3d__glare" aria-hidden="true"></span>
+        <a href="/docs/manual/features/fishing/" class="doc-link-btn" id="featDocLink">
+          查看自动钓鱼与日常文档 <span>↗</span>
+        </a>
       </div>
     </div>
-
-    <div class="swiss-grid swiss-grid--4 reveal-3d" style="--stagger:1">
-      <article class="swiss-cell">
-        <svg class="swiss-cell__icon" aria-hidden="true"><use href="#i-daily"></use></svg>
-        <h3>日常与福利</h3>
-        <p>飞件箱、活动中心签到、足迹手册、万象收藏、星空街市交游与兑换码批量兑换；纯界面领奖任务支持后台静默运行。</p>
-      </article>
-      <article class="swiss-cell">
-        <svg class="swiss-cell__icon" aria-hidden="true"><use href="#i-compass"></use></svg>
-        <h3>3D 自动寻路</h3>
-        <p>追踪地图信标自动奔跑、冲刺、翻越低矮障碍并绕上栈桥台阶，一键找艾莎莎尼传送至星空街市或前往指定友邻身边。</p>
-      </article>
-      <article class="swiss-cell">
-        <svg class="swiss-cell__icon" aria-hidden="true"><use href="#i-eye"></use></svg>
-        <h3>纯视觉闭环</h3>
-        <p>截图 → 识别 → 决策 → 执行。基于 MaaFramework 与规范模拟输入，不改游戏文件与内存，遇错自动留存脱敏日志。</p>
-      </article>
-      <article class="swiss-cell">
-        <svg class="swiss-cell__icon" aria-hidden="true"><use href="#i-palette"></use></svg>
-        <h3>双语与 8 套主题</h3>
-        <p>客户端内置中英双语、浅 / 深模式与 8 套官方强调色，支持自定义强调色、背景图片与 Mirror酱 / GitHub 增量更新。</p>
-        <button type="button" class="inline-trigger swiss-cell__action" data-zoom-src="/assets/settings-appearance.png" data-zoom-title="外观设置 · 多语言与 8 套主题" data-zoom-caption="客户端内同时支持自定义强调色与背景图片。" data-zoom-light="true"><span>查看外观截图</span><svg aria-hidden="true"><use href="#i-arrow-up-right"></use></svg></button>
-      </article>
-    </div>
-  </section>
-
-  <!-- 5. 三步快速上手 & 平滑 FAQ -->
-  <section class="section wrap" id="start" aria-labelledby="start-title">
-    <header class="section__head section__head--center reveal-3d">
-      <p class="eyebrow mono">04 / QUICK START</p>
-      <h2 id="start-title">三步开跑</h2>
-    </header>
-
-    <ol class="steps">
-      <li class="glass-card step-card reveal-3d">
-        <span class="num-circle num-circle--lg mono" aria-hidden="true">01</span>
-        <h3>完整解压，启动客户端</h3>
-        <p>下载 <code>MaaPetit-v*-win-x86_64.zip</code> 完整包并解压到独立目录，运行 <code>MaaPetit.exe</code>（若游戏以管理员运行，请同样以管理员启动）。</p>
-        <button type="button" class="inline-trigger" data-zoom-src="/assets/first-run-notice.png" data-zoom-title="首次运行使用须知" data-zoom-caption="首次启动客户端时会弹出开源声明与使用须知。" data-zoom-light="true"><span>查看首次运行提示</span><svg aria-hidden="true"><use href="#i-arrow-up-right"></use></svg></button>
-      </li>
-      <li class="glass-card step-card reveal-3d" style="--stagger:1">
-        <span class="num-circle num-circle--lg mono" aria-hidden="true">02</span>
-        <h3>确认窗口比例与画面</h3>
-        <p>默认使用 16:9 窗口模式（推荐 1920×1080 或 1280×720），亦可在设置中切换 16:10 全屏；关闭显卡滤镜与第三方叠加层，开启 Windows HDR 时在通用设置启用 HDR 兼容模式。</p>
-      </li>
-      <li class="glass-card step-card reveal-3d" style="--stagger:2">
-        <span class="num-circle num-circle--lg mono" aria-hidden="true">03</span>
-        <h3>选预设或开常驻辅助</h3>
-        <p>勾选日常领奖或自动钓鱼点开始，或按 <code>F9</code> 随时启停 11 项常驻辅助；支持定时执行与 Webhook 推送。</p>
-      </li>
-    </ol>
-
-    <div class="glass-card faq reveal-3d" data-faq>
-      <details>
-        <summary><span>支持哪些平台和语言？</span><span class="faq__icon" aria-hidden="true"><svg><use href="#i-plus"></use></svg></span></summary>
-        <div class="faq__panel"><div><p>支持 Windows 10 / 11 x64 PC 客户端。客户端界面完整支持简体中文与 English（右上角设置 → 外观切换）；游戏内图像与文字识别默认适配简体中文 16:9 窗口画面，亦支持在设置中切换 16:10 全屏配置。</p></div></div>
-      </details>
-      <details>
-        <summary><span>海岸巡逻钓鱼没识别到鱼影或容易空抛怎么办？</span><span class="faq__icon" aria-hidden="true"><svg><use href="#i-plus"></use></svg></span></summary>
-        <div class="faq__panel"><div><p>请确认画面配置与游戏一致（默认 16:9 窗口，16:10 全屏需在设置中切换），开启 HDR 时请启用通用设置中的 HDR 兼容模式，关闭 NVIDIA Game Filter 等滤镜与叠加层，适当滚轮拉远视角；淡水河塘请用「定点自动钓鱼」，星空街市运河请用「星空街市绕桥自动钓鱼」。</p></div></div>
-      </details>
-      <details>
-        <summary><span>自动钓鱼提示食物耗尽或没吃食物？</span><span class="faq__icon" aria-hidden="true"><svg><use href="#i-plus"></use></svg></span></summary>
-        <div class="faq__panel"><div><p>需要提前在游戏内快捷食物栏（<code>Z</code> 键）放入食物；未配置或耗尽时会自动安全停机。可在「料理食谱工作台 → 食材反查」快速挑一道巡逻自给续航料理。</p></div></div>
-      </details>
-      <details>
-        <summary><span>更新包里的 .patch.zip 可以直接解压当新安装吗？</span><span class="faq__icon" aria-hidden="true"><svg><use href="#i-plus"></use></svg></span></summary>
-        <div class="faq__panel"><div><p>不可以。首次安装请下载 <code>MaaPetit-v*-win-x86_64.zip</code> 完整运行包；<code>.patch.zip</code> 与 <code>*-update.json</code> 仅供客户端内增量更新自动使用。</p></div></div>
-      </details>
-      <details>
-        <summary><span>解压后杀毒软件误报怎么办？</span><span class="faq__icon" aria-hidden="true"><svg><use href="#i-plus"></use></svg></span></summary>
-        <div class="faq__panel"><div><p>项目代码与构建流程完全开源公开于 GitHub，未签名可执行文件可能被部分安全软件误报，请从官方 Releases 或 Mirror酱下载并将解压目录加入白名单。</p></div></div>
-      </details>
-    </div>
-
-    <p class="start__links reveal-3d">
-      <a class="text-link" href="/docs/manual/"><span>使用手册</span><svg aria-hidden="true"><use href="#i-arrow"></use></svg></a>
-      <a class="text-link" href="/docs/develop/"><span>开发文档</span><svg aria-hidden="true"><use href="#i-arrow"></use></svg></a>
-      <a class="text-link" href="/en/docs/"><span>English Docs</span><svg aria-hidden="true"><use href="#i-arrow"></use></svg></a>
-    </p>
-  </section>
-
-  <!-- 6. Linear 风格更新日志（Sticky top: 84px 避让浮动胶囊顶栏） -->
-  <section class="section wrap news reveal-3d" id="news" aria-labelledby="news-title">
-    <aside class="news__side">
-      <p class="eyebrow mono">05 / CHANGELOG</p>
-      <h2 id="news-title" class="news__ver mono"><a data-release-link href="{{RELEASE_URL}}" target="_blank" rel="noopener noreferrer"><span data-release-version>{{VERSION}}</span></a></h2>
-      <dl class="news__meta mono">
-        <div data-fact-date><dt>发布日期</dt><dd data-release-date>{{RELEASE_DATE}}</dd></div>
-        <div data-fact-size><dt>安装包体积</dt><dd data-release-size>{{RELEASE_SIZE}}</dd></div>
-        <div><dt>运行平台</dt><dd>Windows x64</dd></div>
-      </dl>
-      <nav class="news__links" aria-label="版本链接">
-        <a class="text-link" data-download href="{{DOWNLOAD_URL}}"><span>直接下载此版本</span><svg aria-hidden="true"><use href="#i-download"></use></svg></a>
-        <a class="text-link" href="https://mirrorchyan.com/zh/projects?rid=MaaPetit&amp;source=maapetit_website" target="_blank" rel="noopener noreferrer"><span>Mirror酱高速下载</span><svg aria-hidden="true"><use href="#i-arrow-up-right"></use></svg></a>
-        <a class="text-link" href="https://github.com/architect9331/MaaPetit/releases" target="_blank" rel="noopener noreferrer"><span>全部历史版本</span><svg aria-hidden="true"><use href="#i-arrow-up-right"></use></svg></a>
-      </nav>
-    </aside>
-
-    <div class="glass-card news__main">
-      <div class="news__collapse" data-release-collapse>
-        <div class="news__body prose">{{RELEASE_NOTES}}</div>
-      </div>
-      <button type="button" class="news__toggle" data-release-toggle aria-expanded="false" hidden>
-        <span data-release-toggle-label>展开完整更新日志</span>
-        <svg aria-hidden="true"><use href="#i-chev-down"></use></svg>
-      </button>
-    </div>
-  </section>
-
-  <!-- 7. 社区（3×2 毛玻璃 / 1px 发丝线网格） -->
-  <section class="section wrap reveal-3d" id="community" aria-labelledby="community-title">
-    <header class="section__head">
-      <p class="eyebrow mono">06 / COMMUNITY</p>
-      <h2 id="community-title">加入社区</h2>
-      <p class="section__sub">使用交流与问题反馈请进用户群；欢迎开发者与贡献者加入开发群。</p>
-    </header>
-
-    <div class="swiss-grid swiss-grid--3">
-      <button class="contact" type="button" data-copy="1131051992" data-copy-name="用户 QQ 1 群">
-        <svg class="contact__icon" aria-hidden="true"><use href="#i-qq"></use></svg>
-        <span class="contact__text">
-          <strong>用户 QQ 1 群</strong>
-          <span class="mono-num">1131051992 · 用户交流群</span>
-        </span>
-        <span class="contact__hint"><svg aria-hidden="true"><use href="#i-copy"></use></svg><span data-copy-label>复制</span></span>
-      </button>
-
-      <button class="contact" type="button" data-copy="1139251633" data-copy-name="用户 QQ 2 群">
-        <svg class="contact__icon" aria-hidden="true"><use href="#i-qq"></use></svg>
-        <span class="contact__text">
-          <strong>用户 QQ 2 群</strong>
-          <span class="mono-num">1139251633 · 用户交流群</span>
-        </span>
-        <span class="contact__hint"><svg aria-hidden="true"><use href="#i-copy"></use></svg><span data-copy-label>复制</span></span>
-      </button>
-
-      <button class="contact" type="button" data-copy="1129074063" data-copy-name="用户 QQ 3 群">
-        <svg class="contact__icon" aria-hidden="true"><use href="#i-qq"></use></svg>
-        <span class="contact__text">
-          <strong>用户 QQ 3 群</strong>
-          <span class="mono-num">1129074063 · 用户交流群</span>
-        </span>
-        <span class="contact__hint"><svg aria-hidden="true"><use href="#i-copy"></use></svg><span data-copy-label>复制</span></span>
-      </button>
-    </div>
-
-    <div class="swiss-grid swiss-grid--4 swiss-grid--community-sub">
-      <button class="contact" type="button" data-copy="1136899996" data-copy-name="开发 QQ 群">
-        <svg class="contact__icon" aria-hidden="true"><use href="#i-code"></use></svg>
-        <span class="contact__text">
-          <strong>开发 QQ 群</strong>
-          <span class="mono-num">1136899996 · 需验证</span>
-        </span>
-        <span class="contact__hint"><svg aria-hidden="true"><use href="#i-copy"></use></svg><span data-copy-label>复制</span></span>
-      </button>
-
-      <a class="contact" href="https://github.com/architect9331/MaaPetit" target="_blank" rel="noopener noreferrer">
-        <svg class="contact__icon" aria-hidden="true"><use href="#i-github"></use></svg>
-        <span class="contact__text">
-          <strong>GitHub 仓库</strong>
-          <span class="mono-num">源码与 Star<span data-stars>{{STARS_CARD}}</span></span>
-        </span>
-        <span class="contact__hint"><svg aria-hidden="true"><use href="#i-arrow-up-right"></use></svg></span>
-      </a>
-
-      <a class="contact" href="https://github.com/architect9331/MaaPetit/issues" target="_blank" rel="noopener noreferrer">
-        <svg class="contact__icon" aria-hidden="true"><use href="#i-bug"></use></svg>
-        <span class="contact__text">
-          <strong>问题反馈</strong>
-          <span>提交 GitHub Issue</span>
-        </span>
-        <span class="contact__hint"><svg aria-hidden="true"><use href="#i-arrow-up-right"></use></svg></span>
-      </a>
-
-      <a class="contact" href="https://qqbot.maanikki.cn/dev-verify" target="_blank" rel="noopener noreferrer">
-        <svg class="contact__icon" aria-hidden="true"><use href="#i-shield"></use></svg>
-        <span class="contact__text">
-          <strong>开发群验证入口</strong>
-          <span>GitHub 身份验证解禁</span>
-        </span>
-        <span class="contact__hint"><svg aria-hidden="true"><use href="#i-arrow-up-right"></use></svg></span>
-      </a>
-    </div>
-
-    <p class="community__credit">Powered by <a href="https://github.com/MaaXYZ/MaaFramework" target="_blank" rel="noopener noreferrer">MaaFramework</a> &amp; <a href="https://github.com/MistEO/MXU" target="_blank" rel="noopener noreferrer">MXU</a> · 钓鱼检测思路参考 <a href="https://github.com/mywen35-beep/XXB" target="_blank" rel="noopener noreferrer">XXB</a></p>
   </section>
 </main>
