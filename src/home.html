@@ -87,13 +87,21 @@
       </div>
 
       <div class="hero-bottom-bar">
-        <a href="#features" class="scroll-hint">向下探索功能 ↓</a>
+        <a href="#features" class="scroll-hint">
+          <span class="scroll-hint-label">向下探索功能</span>
+          <span class="scroll-hint-arrow" aria-hidden="true">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline class="chev-top" points="4 4.5 8 8.5 12 4.5"/>
+              <polyline class="chev-bot" points="4 9 8 13 12 9"/>
+            </svg>
+          </span>
+        </a>
       </div>
     </div>
   </section>
 
   <!-- ================= SCREEN 2: 3-TAB SHOWCASE STAGE + RAIL ================= -->
-  <section id="features" class="showcase-section" aria-labelledby="featTitle"
+  <section id="features" class="showcase-section" aria-labelledby="featTitle" tabindex="-1"
     data-doc-fishing="/docs/manual/features/fishing/"
     data-doc-workbenches="/docs/manual/features/workbenches/"
     data-doc-resident-assist="/docs/manual/features/resident-assist/"
@@ -121,6 +129,7 @@
       <div class="stage-canvas">
         <div class="screenshot-frame" id="shotFrame" title="点击放大查看原图">
           <img id="shotImg" src="{{ASSET_FISHING_COASTAL}}" alt="MaaPetit 客户端实机截图" width="1440" height="900" loading="lazy" decoding="async" />
+          <img id="shotImgNext" class="shot-img-next" alt="" aria-hidden="true" />
           <span class="shot-zoom-hint" aria-hidden="true">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/>

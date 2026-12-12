@@ -551,7 +551,7 @@ const enPrefix = isMultiPage ? navData.locales["en-us"].urlPrefix.replace(/\/+$/
 
 const DN_SWITCH_HTML = (c) => `<button type="button" class="dn-switch" id="themeToggle" aria-label="${escapeHtml(c.themeLabel)}" title="${escapeHtml(c.themeTitle)}">
   <svg class="dn-ambient dn-ambient-day" width="72" height="32" viewBox="0 0 72 32" fill="none" aria-hidden="true">
-    <path d="M40.5 22.8H56.5C58.2 22.8 59.5 21.6 59.5 20.0C59.5 18.6 58.4 17.4 57.0 17.3C56.5 15.4 54.8 14.0 52.8 14.0C50.7 14.0 49.0 15.4 48.6 17.3C46.9 17.2 45.4 18.4 45.4 20.0C45.4 21.6 44.0 22.8 40.5 22.8Z" fill="#FFFFFF" fill-opacity="0.88" stroke="#DFD5BC" stroke-width="0.7"/>
+    <path d="M40.5 22.8H56.5C58.2 22.8 59.5 21.6 59.5 20.0C59.5 18.6 58.4 17.4 57.0 17.3C56.5 15.4 54.8 14.0 52.8 14.0C50.7 14.0 49.0 15.4 48.6 17.3C46.9 17.2 45.4 18.4 45.4 20.0C45.4 21.6 44.0 22.8 40.5 22.8Z" fill="#FFFFFF" fill-opacity="0.88" stroke="rgba(92, 134, 172, 0.26)" stroke-width="0.7"/>
     <path d="M53.0 12.2H61.8C62.9 12.2 63.8 11.4 63.8 10.4C63.8 9.4 63.0 8.7 62.0 8.6C61.6 7.4 60.5 6.6 59.2 6.6C57.8 6.6 56.7 7.5 56.4 8.7C55.4 8.6 54.5 9.4 54.5 10.4C54.5 11.4 53.8 12.2 53.0 12.2Z" fill="#FFFFFF" fill-opacity="0.68"/>
   </svg>
   <svg class="dn-ambient dn-ambient-night" width="72" height="32" viewBox="0 0 72 32" fill="none" aria-hidden="true">
@@ -592,12 +592,24 @@ const DN_SWITCH_HTML = (c) => `<button type="button" class="dn-switch" id="theme
   </span>
 </button>`;
 
+const NAV_ICONS = {
+  docs: `<svg class="nav-link-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>`,
+  home: `<svg class="nav-link-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/></svg>`,
+  qq: `<svg class="nav-link-icon" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C8.36 2 6.08 4.42 6.08 7.82c0 .65.09 1.38.15 1.85-.86.94-1.95 2.57-1.95 4.24 0 .92.34 1.5.75 1.5.39 0 .74-.45 1.15-1.15.27.95.77 1.88 1.48 2.61-.88.36-1.69.92-1.69 1.62 0 .85 1.36 1.51 3.32 1.51 1.15 0 2.08-.23 2.71-.61.63.38 1.56.61 2.71.61 1.96 0 3.32-.66 3.32-1.51 0-.7-.81-1.26-1.69-1.62.71-.73 1.21-1.66 1.48-2.61.41.7.76 1.15 1.15 1.15.41 0 .75-.58.75-1.5 0-1.67-1.09-3.3-1.95-4.24.06-.47.15-1.2.15-1.85C17.92 4.42 15.64 2 12 2Z"/></svg>`,
+  github: `<svg class="nav-link-icon" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C6.48 2 2 6.58 2 12.26c0 4.54 2.87 8.39 6.84 9.75.5.09.68-.22.68-.49 0-.24-.01-1.04-.01-1.88-2.78.62-3.37-1.21-3.37-1.21-.45-1.18-1.11-1.5-1.11-1.5-.91-.64.07-.63.07-.63 1 .07 1.53 1.05 1.53 1.05.9 1.57 2.35 1.12 2.92.86.09-.66.35-1.12.64-1.38-2.22-.26-4.56-1.14-4.56-5.08 0-1.12.39-2.04 1.03-2.76-.1-.26-.45-1.3.1-2.71 0 0 .84-.27 2.75 1.05A9.36 9.36 0 0 1 12 6.84c.85 0 1.71.12 2.51.35 1.91-1.32 2.75-1.05 2.75-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.64 1.03 2.76 0 3.95-2.34 4.82-4.57 5.07.36.32.68.94.68 1.9 0 1.37-.01 2.48-.01 2.82 0 .27.18.59.69.49A10.26 10.26 0 0 0 22 12.26C22 6.58 17.52 2 12 2Z"/></svg>`,
+};
+
 const topbar = (pageType = "home", lang = "zh-CN", opts = {}) => {
   const c = getCopy(lang);
   const isDocs = pageType === "docs";
+  const isEnLang = lang === "en";
   const docSection = opts.docSection || "overview";
-  const prefix = lang === "en" ? enPrefix : zhPrefix;
+  const prefix = isEnLang ? enPrefix : zhPrefix;
   const docsEntryHref = isMultiPage ? `${zhPrefix}/` : "/manual/";
+  const zhLangHref = isDocs ? (opts.altZhUrl || (isMultiPage ? `${zhPrefix}/` : "/manual/")) : "/";
+  const enLangHref = isDocs ? (opts.altEnUrl || (isMultiPage ? `${enPrefix}/` : "/manual/en/")) : `${enPrefix}/`;
+  const altLangHref = isEnLang ? zhLangHref : enLangHref;
+  const langSwitchLabel = isEnLang ? "Switch to Chinese" : "切换至英文文档";
 
   const docsTabs = isDocs && isMultiPage
     ? `<div class="docs-top-tabs" role="navigation" aria-label="${escapeHtml(c.docsTabsLabel)}">
@@ -620,16 +632,16 @@ const topbar = (pageType = "home", lang = "zh-CN", opts = {}) => {
   return `<header class="topbar">
   <div class="topbar-left">
     <div class="brand-group">
-      <a href="/" class="brand-wordmark" aria-label="${escapeHtml(c.homeLabel)}">MaaPetit</a>
+      <a href="/" class="brand-wordmark" aria-label="${escapeHtml(c.homeLabel)}"><img class="brand-wordmark-icon" src="${ogIconUrl}" alt="" width="26" height="26" decoding="async" /><span class="brand-wordmark-text">MaaPetit</span></a>
       ${isDocs ? `<a href="${prefix}/" class="docs-brand-badge">${escapeHtml(c.docs)}</a>` : ""}
     </div>
     ${docsTabs}
   </div>
   <nav class="topbar-nav" aria-label="${escapeHtml(c.navLabel)}">
     ${searchTrigger}
-    ${isDocs ? `<a href="/" class="nav-link">${escapeHtml(c.home)}</a>` : `<a href="${docsEntryHref}" class="nav-link">${escapeHtml(c.docs)}</a>`}
+    ${isDocs ? `<a href="/" class="nav-link">${NAV_ICONS.home}<span class="nav-link-label">${escapeHtml(c.home)}</span></a>` : `<a href="${docsEntryHref}" class="nav-link">${NAV_ICONS.docs}<span class="nav-link-label">${escapeHtml(c.docs)}</span></a>`}
     <div class="qq-trigger-wrap" id="qqWrap">
-      <button type="button" class="nav-link" id="qqBtn" aria-expanded="false">${escapeHtml(c.qqGroup)}</button>
+      <button type="button" class="nav-link" id="qqBtn" aria-expanded="false">${NAV_ICONS.qq}<span class="nav-link-label">${escapeHtml(c.qqGroup)}</span></button>
       <div class="qq-popover" role="menu">
         <a href="${qqChatUrl}" class="qq-item" target="_blank" rel="noopener noreferrer">
           <div>
@@ -647,8 +659,16 @@ const topbar = (pageType = "home", lang = "zh-CN", opts = {}) => {
         </a>
       </div>
     </div>
-    <a href="${repo}" class="nav-link" target="_blank" rel="noopener noreferrer">GitHub</a>
-    ${DN_SWITCH_HTML(c)}
+    <a href="${repo}" class="nav-link" target="_blank" rel="noopener noreferrer">${NAV_ICONS.github}<span class="nav-link-label">GitHub</span></a>
+    <span class="topbar-divider" aria-hidden="true"></span>
+    <div class="topbar-controls">
+      <a href="${escapeHtml(altLangHref)}" class="lang-switch" data-lang="${isEnLang ? "en" : "zh"}" aria-label="${escapeHtml(langSwitchLabel)}" title="${escapeHtml(langSwitchLabel)}">
+        <span class="lang-thumb" aria-hidden="true"></span>
+        <span class="lang-opt" data-opt="zh">中</span>
+        <span class="lang-opt" data-opt="en">EN</span>
+      </a>
+      ${DN_SWITCH_HTML(c)}
+    </div>
     <button type="button" class="mobile-menu-btn" id="mobileMenuBtn" aria-label="${escapeHtml(c.menuOpen)}" aria-expanded="false">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
         <line x1="4" y1="7" x2="20" y2="7"/>
@@ -678,6 +698,12 @@ const topbar = (pageType = "home", lang = "zh-CN", opts = {}) => {
       </div>
       <span class="qq-arrow">↗</span>
     </a>
+  </div>
+  <div class="mobile-lang-row">
+    <div class="mobile-lang-seg" role="group" aria-label="${escapeHtml(c.langLabel)}">
+      <a href="${escapeHtml(zhLangHref)}" class="mobile-lang-btn${!isEnLang ? " active" : ""}"${!isEnLang ? ' aria-current="page"' : ""}>简体中文</a>
+      <a href="${escapeHtml(enLangHref)}" class="mobile-lang-btn${isEnLang ? " active" : ""}"${isEnLang ? ' aria-current="page"' : ""}>English</a>
+    </div>
   </div>
 </div>`;
 };
@@ -1133,10 +1159,6 @@ if (isMultiPage) {
         <button type="button" id="docsSidebarCloseBtn" aria-label="${escapeHtml(c.tocClose)}" style="padding:4px 8px;font-size:18px;color:var(--ink-muted)">×</button>
       </div>
       <div class="docs-sidebar-head">
-        <div class="docs-lang-seg" role="group" aria-label="${escapeHtml(c.langLabel)}">
-          <a href="${escapeHtml(altZhUrl)}" class="docs-lang-btn${locale === "zh-cn" ? " active" : ""}"${locale === "zh-cn" ? ' aria-current="page"' : ""}>简体中文</a>
-          <a href="${escapeHtml(altEnUrl)}" class="docs-lang-btn${locale === "en-us" ? " active" : ""}"${locale === "en-us" ? ' aria-current="page"' : ""}>English</a>
-        </div>
         <div class="docs-filter-box">
           <span class="docs-filter-icon" aria-hidden="true">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
@@ -1284,10 +1306,6 @@ ${renderCmdkModal(c, searchPlaceholder, `${orderedPages.length}${lang === "en" ?
         <button type="button" id="docsSidebarCloseBtn" aria-label="${escapeHtml(c.tocClose)}" style="padding:4px 8px;font-size:18px;color:var(--ink-muted)">×</button>
       </div>
       <div class="docs-sidebar-head">
-        <div class="docs-lang-seg" role="group" aria-label="${escapeHtml(c.langLabel)}">
-          <a href="/manual/" class="docs-lang-btn${lang === "zh-CN" ? " active" : ""}">简体中文</a>
-          <a href="/manual/en/" class="docs-lang-btn${lang === "en" ? " active" : ""}">English</a>
-        </div>
         <div class="docs-filter-box">
           <span class="docs-filter-icon" aria-hidden="true">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>

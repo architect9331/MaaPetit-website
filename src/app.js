@@ -19,7 +19,6 @@ if (root.dataset.theme === "light") root.dataset.theme = "day";
 else if (root.dataset.theme === "dark") root.dataset.theme = "night";
 syncThemeMeta();
 
-const washCurtain = document.getElementById("washCurtain");
 const toastEl = document.getElementById("toast");
 let toastTimer = null;
 
@@ -64,7 +63,7 @@ document.querySelectorAll("[data-copy-qq]").forEach((el) => {
   });
 });
 
-/* ========= 1. DAY/NIGHT TOGGLE + LOCKED SCHEME 2 TWILIGHT HORIZON WASH ========= */
+/* ========= 1. DAY/NIGHT TOGGLE + LOCKED SCHEME 7 SOFT BLUR BREATH ========= */
 const colorSchemeQuery = matchMedia("(prefers-color-scheme: dark)");
 let switching = false;
 let ensureOppositeSprites = () => {};
@@ -82,13 +81,6 @@ function applyThemeSwitch(next, savePref = true) {
     } catch {}
   };
 
-  const triggerWash = () => {
-    if (!washCurtain) return;
-    washCurtain.className = "theme-wash-curtain";
-    void washCurtain.offsetWidth;
-    washCurtain.classList.add(next === "night" ? "to-night" : "to-day");
-  };
-
   if (!reducedMotion.matches && typeof document.startViewTransition === "function") {
     root.classList.add("vt-snap");
     const vt = document.startViewTransition(() => {
@@ -98,37 +90,32 @@ function applyThemeSwitch(next, savePref = true) {
       window.renderSkyNow?.();
       window.syncThemeAwareShot?.();
     });
-    vt.ready.then(() => {
-      triggerWash();
-    }).catch(() => {});
-    vt.finished.finally(() => {
+    const finish = () => {
       root.classList.remove("vt-snap");
-      if (washCurtain) washCurtain.className = "theme-wash-curtain";
       switching = false;
-    });
+    };
+    vt.ready.catch(() => {});
+    vt.finished.then(finish, finish);
   } else {
     root.setAttribute("data-theme", next);
     persist();
     syncThemeMeta();
     window.renderSkyNow?.();
     window.syncThemeAwareShot?.();
-    if (!reducedMotion.matches) {
-      triggerWash();
-      const incomingBg = next === "night" ? document.getElementById("bgNight") : document.getElementById("bgDay");
-      if (incomingBg) {
-        incomingBg.animate(
-          [
-            { clipPath: "inset(0 0 100% 0)", opacity: 0.4 },
-            { clipPath: "inset(0 0 0% 0)", opacity: 1 },
-          ],
-          { duration: 720, easing: "cubic-bezier(0.32, 0.72, 0, 1)", fill: "forwards" },
-        );
-      }
-    }
-    window.setTimeout(() => {
-      if (washCurtain) washCurtain.className = "theme-wash-curtain";
+    const main = document.getElementById("main");
+    if (!reducedMotion.matches && typeof main?.animate === "function") {
+      const animation = main.animate(
+        [
+          { opacity: 0, filter: "blur(8px)", transform: "scale(1.025)" },
+          { opacity: 1, filter: "blur(0px)", transform: "scale(1)" },
+        ],
+        { duration: 620, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+      );
+      const finish = () => { switching = false; };
+      animation.finished.then(finish, finish);
+    } else {
       switching = false;
-    }, reducedMotion.matches ? 20 : 780);
+    }
   }
 }
 
@@ -152,18 +139,59 @@ if (typeof colorSchemeQuery.addEventListener === "function") {
   colorSchemeQuery.addListener(onSystemSchemeChange);
 }
 
-/* ========= 2. TOPBAR SCROLL PROGRESS, QQ POPOVER & MOBILE DRAWER ========= */
+/* ========= 2. TOPBAR SCROLL PROGRESS, LOGO SCHEME E, SCROLL HINT & MOBILE DRAWER ========= */
 const topbarEl = document.querySelector(".topbar");
+const topbarBrandEl = document.querySelector(".brand-wordmark");
+const topbarBrandIconEl = document.querySelector(".brand-wordmark-icon");
+const topbarBrandTextEl = document.querySelector(".brand-wordmark-text");
+const heroLockupEl = document.querySelector(".hero-title-lockup");
 const qqWrap = document.getElementById("qqWrap");
 const qqBtn = document.getElementById("qqBtn");
 const mobileMenuBtn = document.getElementById("mobileMenuBtn");
 const mobileDrawer = document.getElementById("mobileDrawer");
+
+const mapRange = (v, a, b) => Math.max(0, Math.min(1, (v - a) / (b - a)));
+const easeOutCubicLogo = (t) => 1 - Math.pow(1 - t, 3);
+const easeInOutQuadLogo = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
 
 let scrollTicking = false;
 function updateTopbarProgress() {
   if (!topbarEl) return;
   const p = Math.min(1, Math.max(0, window.scrollY / 220));
   topbarEl.style.setProperty("--topbar-p", p.toFixed(3));
+  topbarEl.classList.toggle("is-scrolled", p > 0.35);
+
+  if (document.body.dataset.page === "home" && topbarBrandEl && topbarBrandIconEl && topbarBrandTextEl) {
+    if (reducedMotion.matches) {
+      if (heroLockupEl) {
+        heroLockupEl.style.opacity = "";
+        heroLockupEl.style.transform = "";
+      }
+      topbarBrandEl.style.opacity = "1";
+      topbarBrandEl.style.pointerEvents = "auto";
+      topbarBrandIconEl.style.opacity = "1";
+      topbarBrandIconEl.style.transform = "none";
+      topbarBrandTextEl.style.opacity = "1";
+      topbarBrandTextEl.style.transform = "none";
+      topbarBrandTextEl.style.clipPath = "none";
+    } else {
+      const lp = Math.min(1, Math.max(0, window.scrollY / 360));
+      if (heroLockupEl) {
+        const heroOut = easeInOutQuadLogo(mapRange(lp, 0.08, 0.56));
+        heroLockupEl.style.opacity = (1 - heroOut).toFixed(3);
+        heroLockupEl.style.transform = `translateY(${(-18 * heroOut).toFixed(2)}px) scale(${(1 - 0.1 * heroOut).toFixed(3)})`;
+      }
+      const iconT = easeOutCubicLogo(mapRange(lp, 0.34, 0.64));
+      const textT = easeOutCubicLogo(mapRange(lp, 0.50, 0.88));
+      topbarBrandEl.style.opacity = iconT > 0.01 ? "1" : "0";
+      topbarBrandEl.style.pointerEvents = iconT > 0.5 ? "auto" : "none";
+      topbarBrandIconEl.style.opacity = iconT.toFixed(3);
+      topbarBrandIconEl.style.transform = `scale(${(0.62 + 0.38 * iconT).toFixed(3)})`;
+      topbarBrandTextEl.style.opacity = textT.toFixed(3);
+      topbarBrandTextEl.style.transform = `translateX(${((1 - textT) * -10).toFixed(2)}px)`;
+      topbarBrandTextEl.style.clipPath = `inset(0 ${((1 - textT) * 100).toFixed(1)}% 0 0)`;
+    }
+  }
   scrollTicking = false;
 }
 window.addEventListener("scroll", () => {
@@ -172,7 +200,27 @@ window.addEventListener("scroll", () => {
     requestAnimationFrame(updateTopbarProgress);
   }
 }, { passive: true });
+reducedMotion.addEventListener?.("change", updateTopbarProgress);
 updateTopbarProgress();
+
+const scrollHintLink = document.querySelector(".scroll-hint");
+if (scrollHintLink) {
+  scrollHintLink.addEventListener("click", (e) => {
+    const featEl = document.getElementById("features");
+    if (!featEl || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    const footerEl = document.querySelector(".site-footer");
+    const topbarH = topbarEl ? topbarEl.getBoundingClientRect().height : 68;
+    const featTop = featEl.getBoundingClientRect().top + window.scrollY;
+    const footerTop = footerEl ? (footerEl.getBoundingClientRect().top + window.scrollY) : Infinity;
+    const desiredY = featTop - topbarH;
+    const maxYWithoutFooter = footerTop - window.innerHeight;
+    const targetY = Math.max(0, Math.min(desiredY, maxYWithoutFooter));
+    if (location.hash !== scrollHintLink.hash) history.pushState(null, "", scrollHintLink.hash);
+    featEl.focus({ preventScroll: true });
+    window.scrollTo({ top: targetY, behavior: reducedMotion.matches ? "auto" : "smooth" });
+  });
+}
 
 if (qqBtn && qqWrap) {
   qqBtn.addEventListener("click", (e) => {
@@ -1249,9 +1297,12 @@ if (featuresEl) {
 
   let activeTabIdx = 0;
   let activeItemIdx = 0;
+  let shotSwapToken = 0;
+  let finishShotSwap = null;
 
   const shotFrame = document.getElementById("shotFrame");
   const shotImg = document.getElementById("shotImg");
+  const shotImgNext = document.getElementById("shotImgNext");
   const shotCaption = document.getElementById("shotCaption");
   const shotCounter = document.getElementById("shotCounter");
   const featTitle = document.getElementById("featTitle");
@@ -1260,6 +1311,35 @@ if (featuresEl) {
   const featDocLink = document.getElementById("featDocLink");
   const segBtns = [...document.querySelectorAll(".seg-btn")];
   const segIndicator = document.getElementById("segIndicator");
+
+  // Start prefetching when the showcase reaches the viewport, after the opening screen.
+  const preloadShowcase = () => runIdle(() => {
+    const seen = new Set();
+    showcaseTabs.forEach((tab) => {
+      tab.items.forEach((it) => {
+        [it.src, it.srcDay, it.srcNight].forEach((u) => {
+          if (!u || seen.has(u)) return;
+          seen.add(u);
+          const img = new Image();
+          img.decoding = "async";
+          img.fetchPriority = "low";
+          img.src = u;
+        });
+      });
+    });
+  }, 900);
+  if (typeof IntersectionObserver === "function") {
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.intersectionRatio <= 0) return;
+      observer.disconnect();
+      preloadShowcase();
+    }, { threshold: 0.01 });
+    observer.observe(featuresEl);
+  } else if (document.readyState === "complete") {
+    preloadShowcase();
+  } else {
+    window.addEventListener("load", preloadShowcase, { once: true });
+  }
 
   function getItemSrc(item) {
     if (item.srcDay && item.srcNight) {
@@ -1281,30 +1361,56 @@ if (featuresEl) {
     const src = getItemSrc(item);
     const countStr = `${activeItemIdx + 1} / ${tab.items.length}`;
 
-    if (shotCaption) shotCaption.textContent = item.title;
-    if (shotCounter) shotCounter.textContent = countStr;
-    if (lbTitle && lightboxEl?.classList.contains("open") && lbStepHandler) lbTitle.textContent = item.title;
-    if (lbCount && lightboxEl?.classList.contains("open") && lbStepHandler) lbCount.textContent = countStr;
-
     railList?.querySelectorAll(".rail-item").forEach((el, i) => {
       el.classList.toggle("active", i === activeItemIdx);
       el.setAttribute("aria-selected", String(i === activeItemIdx));
     });
 
     if (!shotImg) return;
-    if (!animate || reducedMotion.matches) {
+    finishShotSwap?.();
+    const token = ++shotSwapToken;
+    const showShot = () => {
       shotImg.src = src;
       shotImg.alt = item.title;
-      if (lightboxImg && lightboxEl?.classList.contains("open") && lbStepHandler) lightboxImg.src = src;
+      if (shotCaption) shotCaption.textContent = item.title;
+      if (shotCounter) shotCounter.textContent = countStr;
+      if (lightboxEl?.classList.contains("open") && lbStepHandler) {
+        if (lightboxImg) lightboxImg.src = src;
+        if (lbTitle) lbTitle.textContent = item.title;
+        if (lbCount) lbCount.textContent = countStr;
+      }
+    };
+    if (shotImg.getAttribute("src") === src) {
+      showShot();
       return;
     }
-    shotImg.style.opacity = "0.32";
-    window.setTimeout(() => {
-      shotImg.src = src;
-      shotImg.alt = item.title;
-      if (lightboxImg && lightboxEl?.classList.contains("open") && lbStepHandler) lightboxImg.src = src;
-      shotImg.style.opacity = "1";
-    }, 95);
+
+    const loader = new Image();
+    loader.decoding = "async";
+    const commit = () => {
+      if (token !== shotSwapToken) return;
+      if (!animate || reducedMotion.matches || !shotImgNext) {
+        showShot();
+        return;
+      }
+      shotImgNext.src = src;
+      void shotImgNext.offsetWidth;
+      shotImgNext.style.transition = "opacity 220ms ease";
+      shotImgNext.style.opacity = "1";
+      const finish = () => {
+        if (finishShotSwap !== finish) return;
+        finishShotSwap = null;
+        showShot();
+        shotImgNext.style.transition = "none";
+        shotImgNext.style.opacity = "0";
+      };
+      finishShotSwap = finish;
+      window.setTimeout(finish, 230);
+    };
+    const canDecode = typeof loader.decode === "function";
+    if (!canDecode) loader.onload = commit;
+    loader.src = src;
+    if (canDecode) loader.decode().then(commit, () => {});
   }
 
   function selectTabItem(idx) {
@@ -1359,10 +1465,10 @@ if (featuresEl) {
     const tab = showcaseTabs[activeTabIdx];
     const item = tab.items[activeItemIdx];
     lbStepHandler = (delta) => selectTabItem(activeItemIdx + delta);
-    lightboxImg.src = getItemSrc(item);
-    if (lbTitle) lbTitle.textContent = item.title;
+    lightboxImg.src = shotImg?.currentSrc || shotImg?.src || getItemSrc(item);
+    if (lbTitle) lbTitle.textContent = shotImg?.alt || item.title;
     if (lbCount) {
-      lbCount.textContent = `${activeItemIdx + 1} / ${tab.items.length}`;
+      lbCount.textContent = shotCounter?.textContent || `${activeItemIdx + 1} / ${tab.items.length}`;
       lbCount.style.display = "";
     }
     if (lbPrev) lbPrev.style.display = "";
