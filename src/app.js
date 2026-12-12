@@ -209,13 +209,17 @@ if (scrollHintLink) {
     const featEl = document.getElementById("features");
     if (!featEl || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
-    const footerEl = document.querySelector(".site-footer");
-    const topbarH = topbarEl ? topbarEl.getBoundingClientRect().height : 68;
+    const isMobile = window.matchMedia("(max-width: 680px)").matches;
+    const topbarH = topbarEl ? topbarEl.getBoundingClientRect().height : (isMobile ? 58 : 68);
     const featTop = featEl.getBoundingClientRect().top + window.scrollY;
-    const footerTop = footerEl ? (footerEl.getBoundingClientRect().top + window.scrollY) : Infinity;
     const desiredY = featTop - topbarH;
-    const maxYWithoutFooter = footerTop - window.innerHeight;
-    const targetY = Math.max(0, Math.min(desiredY, maxYWithoutFooter));
+    let targetY = Math.max(0, desiredY);
+    if (!isMobile) {
+      const footerEl = document.querySelector(".site-footer");
+      const footerTop = footerEl ? (footerEl.getBoundingClientRect().top + window.scrollY) : Infinity;
+      const maxYWithoutFooter = footerTop - window.innerHeight;
+      targetY = Math.max(0, Math.min(desiredY, maxYWithoutFooter));
+    }
     if (location.hash !== scrollHintLink.hash) history.pushState(null, "", scrollHintLink.hash);
     featEl.focus({ preventScroll: true });
     window.scrollTo({ top: targetY, behavior: reducedMotion.matches ? "auto" : "smooth" });
@@ -1308,6 +1312,8 @@ if (featuresEl) {
   const featTitle = document.getElementById("featTitle");
   const featSummary = document.getElementById("featSummary");
   const railList = document.getElementById("railList");
+  const mobileRailPills = document.getElementById("mobileRailPills");
+  const mobileRailCard = document.getElementById("mobileRailCard");
   const featDocLink = document.getElementById("featDocLink");
   const segBtns = [...document.querySelectorAll(".seg-btn")];
   const segIndicator = document.getElementById("segIndicator");
@@ -1365,6 +1371,19 @@ if (featuresEl) {
       el.classList.toggle("active", i === activeItemIdx);
       el.setAttribute("aria-selected", String(i === activeItemIdx));
     });
+    if (mobileRailPills) {
+      mobileRailPills.querySelectorAll(".mobile-rail-pill").forEach((el, i) => {
+        const on = i === activeItemIdx;
+        el.classList.toggle("active", on);
+        el.setAttribute("aria-selected", String(on));
+        if (on && animate && mobileRailPills.clientWidth) {
+          const pill = el.getBoundingClientRect();
+          const rail = mobileRailPills.getBoundingClientRect();
+          const left = Math.min(0, pill.left - rail.left) + Math.max(0, pill.right - rail.right);
+          mobileRailPills.scrollBy({ left, behavior: left && !reducedMotion.matches ? "smooth" : "auto" });
+        }
+      });
+    }
 
     if (!shotImg) return;
     finishShotSwap?.();
@@ -1374,6 +1393,7 @@ if (featuresEl) {
       shotImg.alt = item.title;
       if (shotCaption) shotCaption.textContent = item.title;
       if (shotCounter) shotCounter.textContent = countStr;
+      if (mobileRailCard) mobileRailCard.textContent = item.desc;
       if (lightboxEl?.classList.contains("open") && lbStepHandler) {
         if (lightboxImg) lightboxImg.src = src;
         if (lbTitle) lbTitle.textContent = item.title;
@@ -1407,10 +1427,18 @@ if (featuresEl) {
       finishShotSwap = finish;
       window.setTimeout(finish, 230);
     };
+    const showLoadError = () => {
+      if (token === shotSwapToken && mobileRailCard) {
+        mobileRailCard.textContent = "截图加载失败，已保留上一张。";
+      }
+    };
     const canDecode = typeof loader.decode === "function";
-    if (!canDecode) loader.onload = commit;
+    if (!canDecode) {
+      loader.onload = commit;
+      loader.onerror = showLoadError;
+    }
     loader.src = src;
-    if (canDecode) loader.decode().then(commit, () => {});
+    if (canDecode) loader.decode().then(commit, showLoadError);
   }
 
   function selectTabItem(idx) {
@@ -1447,6 +1475,18 @@ if (featuresEl) {
       `).join("");
 
       railList.querySelectorAll(".rail-item").forEach((btn) => {
+        btn.addEventListener("click", () => selectTabItem(Number(btn.dataset.itemIdx)));
+      });
+    }
+
+    if (mobileRailPills) {
+      mobileRailPills.innerHTML = tab.items.map((it, i) => `
+        <button type="button" class="mobile-rail-pill${i === 0 ? " active" : ""}" role="tab" aria-selected="${i === 0}" data-item-idx="${i}">
+          <span class="mobile-rail-pill-num">0${i + 1}</span>
+          <span>${it.title}</span>
+        </button>
+      `).join("");
+      mobileRailPills.querySelectorAll(".mobile-rail-pill").forEach((btn) => {
         btn.addEventListener("click", () => selectTabItem(Number(btn.dataset.itemIdx)));
       });
     }

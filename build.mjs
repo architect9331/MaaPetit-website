@@ -699,12 +699,6 @@ const topbar = (pageType = "home", lang = "zh-CN", opts = {}) => {
       <span class="qq-arrow">↗</span>
     </a>
   </div>
-  <div class="mobile-lang-row">
-    <div class="mobile-lang-seg" role="group" aria-label="${escapeHtml(c.langLabel)}">
-      <a href="${escapeHtml(zhLangHref)}" class="mobile-lang-btn${!isEnLang ? " active" : ""}"${!isEnLang ? ' aria-current="page"' : ""}>简体中文</a>
-      <a href="${escapeHtml(enLangHref)}" class="mobile-lang-btn${isEnLang ? " active" : ""}"${isEnLang ? ' aria-current="page"' : ""}>English</a>
-    </div>
-  </div>
 </div>`;
 };
 
