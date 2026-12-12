@@ -2263,8 +2263,9 @@ body[data-page="not-found"] .dn-switch {
 }
 .docs-figure img,
 .docs-prose img {
-  width: 100%;
+  max-width: 100%;
   height: auto;
+  margin-inline: auto;
   display: block;
   border-radius: 14px;
   cursor: zoom-in;

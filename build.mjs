@@ -242,7 +242,19 @@ async function encodeWebpBuffer(srcPath, rawBuf, { maxDim = 0, quality = 88 } = 
   return null;
 }
 
-async function processImageAssets(srcDir, dstDir, imageUrlMap, relPrefix = "") {
+/** 读取 PNG 像素尺寸，供 <img> 输出真实宽高、避免非 16:10 插图在加载后跳动。 */
+function readPngSize(buf) {
+  if (buf.length < 24) return null;
+  const signature = buf.readUInt32BE(0);
+  const ihdr = buf.readUInt32BE(4);
+  if (signature !== 0x89504e47 || ihdr !== 0x0d0a1a0a) return null;
+  const width = buf.readUInt32BE(16);
+  const height = buf.readUInt32BE(20);
+  if (!width || !height) return null;
+  return { width, height };
+}
+
+async function processImageAssets(srcDir, dstDir, imageUrlMap, imageSizeMap = null, relPrefix = "") {
   let entries = [];
   try {
     entries = await readdir(srcDir, { withFileTypes: true });
@@ -254,7 +266,7 @@ async function processImageAssets(srcDir, dstDir, imageUrlMap, relPrefix = "") {
     const relOrig = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
     if (entry.isDirectory()) {
       await mkdir(path.join(dstDir, entry.name), { recursive: true });
-      await processImageAssets(srcPath, path.join(dstDir, entry.name), imageUrlMap, relOrig);
+      await processImageAssets(srcPath, path.join(dstDir, entry.name), imageUrlMap, imageSizeMap, relOrig);
       continue;
     }
     if (entry.name.toLowerCase() === "icon.png") continue;
@@ -278,6 +290,10 @@ async function processImageAssets(srcDir, dstDir, imageUrlMap, relPrefix = "") {
     await writeFile(path.join(dstDir, hashedName), outBuf);
     const relHashed = relPrefix ? `${relPrefix}/${hashedName}` : hashedName;
     imageUrlMap.set(`/assets/${relOrig}`, `/assets/${relHashed}`);
+    if (imageSizeMap) {
+      const size = readPngSize(rawBuf);
+      if (size) imageSizeMap.set(`/assets/${relOrig}`, size);
+    }
   }
 }
 
@@ -319,7 +335,8 @@ await mkdir(path.join(output, "assets"), { recursive: true });
 
 // ---- Process & content-hash static assets (CSS, JS, WebP screenshots, sky art, favicon/icon)
 const imageUrlMap = new Map();
-await processImageAssets(path.join(source, "docs", "images"), path.join(output, "assets"), imageUrlMap);
+const imageSizeMap = new Map();
+await processImageAssets(path.join(source, "docs", "images"), path.join(output, "assets"), imageUrlMap, imageSizeMap);
 await processImageAssets(path.join(root, "src", "assets"), path.join(output, "assets"), imageUrlMap);
 
 const rawStyles = await readFile(path.join(root, "src", "styles.css"), "utf8");
@@ -811,6 +828,10 @@ function renderMarkdownDoc(raw, { lang, currentRepoRel, fileToUrl }) {
   const usedIds = new Map();
   const overviewLightUrl = assetUrl("overview-light.png");
   const overviewDarkUrl = assetUrl("overview-dark.png");
+  const overviewLightSize = imageSizeMap.get("/assets/overview-light.png");
+  const overviewDarkSize = imageSizeMap.get("/assets/overview-dark.png");
+  const overviewSize = overviewLightSize && overviewLightSize.width === overviewDarkSize?.width
+    && overviewLightSize.height === overviewDarkSize.height ? overviewLightSize : null;
   const parser = new Marked({
     renderer: {
       html({ text }) {
@@ -879,6 +900,7 @@ function renderMarkdownDoc(raw, { lang, currentRepoRel, fileToUrl }) {
         const trimmed = String(href || "").trim();
         if (isDangerousHref(trimmed) || trimmed.startsWith("//")) return escapeHtml(text || "");
         let imgHref = trimmed;
+        let imgSize = null;
         if (trimmed && !/^(?:https?:|\/(?!\/))/i.test(trimmed)) {
           const { pathPart, queryPart } = splitHref(trimmed);
           const resolved = resolveRepoRel(currentRepoRel, pathPart);
@@ -887,6 +909,7 @@ function renderMarkdownDoc(raw, { lang, currentRepoRel, fileToUrl }) {
           if (imgMatch) {
             const origAsset = `/assets/${imgMatch[1]}`;
             imgHref = `${imageUrlMap.get(origAsset) || origAsset}${queryPart}`;
+            imgSize = imageSizeMap.get(origAsset);
           } else if (resolved) {
             imgHref = `${repo}/raw/main/${resolved}${queryPart}`;
           }
@@ -895,9 +918,11 @@ function renderMarkdownDoc(raw, { lang, currentRepoRel, fileToUrl }) {
         const themeAttrs = isOverviewShot
           ? ` data-src-day="${escapeHtml(overviewLightUrl)}" data-src-night="${escapeHtml(overviewDarkUrl)}"`
           : "";
+        const size = isOverviewShot ? overviewSize : imgSize;
+        const sizeAttrs = size ? ` width="${size.width}" height="${size.height}"` : "";
         const safeHref = escapeHtml(imgHref);
         const safeText = escapeHtml(text || "");
-        return `<figure class="docs-figure"><img src="${safeHref}"${themeAttrs} alt="${safeText}" width="1440" height="900" loading="lazy" decoding="async"${imgTitle ? ` title="${escapeHtml(imgTitle)}"` : ""}></figure>`;
+        return `<figure class="docs-figure"><img src="${safeHref}"${themeAttrs} alt="${safeText}"${sizeAttrs} loading="lazy" decoding="async"${imgTitle ? ` title="${escapeHtml(imgTitle)}"` : ""}></figure>`;
       },
       table(token) {
         const rawTable = parser.Renderer.prototype.table.call(this, token).replace("<table>", '<table class="docs-table">');

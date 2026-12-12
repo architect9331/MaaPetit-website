@@ -40,7 +40,7 @@ const source = path.resolve(process.env.MAAPETIT_SOURCE_DIR || path.join(root, "
    - 指向 `docs/zh-cn/*.md` 或 `docs/en-us/*.md` 的相对链接按当前文档所在目录解析后，重写为站内规范路由 `/docs/.../` 或 `/en/docs/.../`，并完整保留 `#anchor` 片段。
    - `docs/README.md` -> `/docs/`；`docs/manual.md` -> `/docs/manual/`；`docs/manual.en.md` -> `/en/docs/manual/`；根目录 `README.md` / `README.en.md` -> `/`。
    - 指向主仓其他源码或许可文件的相对路径（如 `../../../LICENSE`）自动重写为 `https://github.com/architect9331/MaaPetit/blob/main/<路径>` 并补齐 `target="_blank" rel="noopener noreferrer"`。
-4. **多层级图片重写与护眼柔光**：无论文档位于哪一层子目录，解析后落在 `docs/images/<文件名>` 的图片一律重写为 `/assets/<文件名>`，展开为独立 `<figure class="prose-shot">` 支持点击灯箱放大；除暗色截图 `overview-dark.png` 外均标记 `data-light-capture`，配合暗色主题下的护眼柔光开关。
+4. **多层级图片重写与等比显示**：文档中的 `docs/images/` 相对路径重写为 `/assets/` 下带内容哈希的地址。图片由 `<figure class="docs-figure">` 包裹，支持点击灯箱放大。概览截图随昼夜主题切换。构建时读取本地 PNG 的实际尺寸并输出 `width` 和 `height`。未知尺寸的图片及尺寸不一致的昼夜图对由浏览器按实际图像尺寸排版。正文插图保持原比例，宽度受容器和原始像素限制。
 5. **标题锚点规则**：标题先经 `decodeHtmlEntities()` 解码实体，再按 GitHub 规则生成小写锚点 `id`（重名自动追加 `-1`、`-2`），避免英文 `&` 等字符产生死链。
 
 ### 三栏布局、搜索索引与 `sitemap.xml`
