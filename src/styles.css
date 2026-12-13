@@ -605,7 +605,6 @@ body[data-page="not-found"] .dn-switch {
   position: relative;
   min-height: 100vh;
   width: 100%;
-  overflow: hidden;
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
@@ -782,7 +781,8 @@ body[data-page="not-found"] .dn-switch {
   letter-spacing: -0.01em;
   transition: background 150ms ease;
 }
-.split-main:hover { background: rgba(255, 255, 255, 0.10); }
+.split-main[aria-disabled] { opacity: 0.72; cursor: not-allowed; }
+.split-main[href]:hover { background: rgba(255, 255, 255, 0.10); }
 .split-divider {
   width: 1px;
   margin: 12px 0;
@@ -803,48 +803,96 @@ body[data-page="not-found"] .dn-switch {
 .split-btn-wrap.open .split-caret svg { transform: rotate(180deg); }
 
 .dl-dropdown {
+  --dl-accent: 43, 138, 94;
+  --dl-hover: rgba(43, 138, 94, 0.44);
+  --dl-active: rgba(35, 112, 76, 0.62);
+  --dl-thumb: rgba(43, 138, 94, 0.32);
+  --dl-muted-bg: rgba(34, 62, 48, 0.07);
+  --dl-muted-ink: #647A6F;
   position: absolute;
   top: calc(100% + 10px);
-  left: 0;
-  min-width: 248px;
-  padding: 8px;
+  right: 0;
+  width: 272px;
+  max-width: calc(100vw - 32px);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  padding: 6px 4px 6px 6px;
   border-radius: 18px;
-  background: var(--bg-popover);
-  border: 1px solid var(--border-subtle);
-  box-shadow: var(--popover-shadow);
-  backdrop-filter: blur(20px);
+  background: rgba(255, 253, 248, 0.96);
+  border: 1px solid rgba(34, 62, 48, 0.13);
+  box-shadow: 0 18px 42px rgba(27, 46, 38, 0.14), 0 2px 8px rgba(27, 46, 38, 0.06);
+  backdrop-filter: blur(18px);
   z-index: 60;
   opacity: 0;
   visibility: hidden;
   transform: translateY(-6px) scale(0.97);
-  transform-origin: top left;
+  transform-origin: top right;
   transition: opacity 200ms ease, transform 240ms cubic-bezier(0.22, 1, 0.36, 1), visibility 200ms;
+}
+:is([data-theme="night"], [data-theme="dark"]) .dl-dropdown {
+  --dl-accent: 246, 204, 110;
+  --dl-hover: rgba(246, 204, 110, 0.46);
+  --dl-active: rgba(246, 204, 110, 0.68);
+  --dl-thumb: rgba(246, 204, 110, 0.34);
+  --dl-muted-bg: rgba(173, 206, 255, 0.10);
+  --dl-muted-ink: #91A8C7;
+  background: rgba(15, 31, 56, 0.94);
+  border-color: rgba(173, 206, 255, 0.18);
+  box-shadow: 0 20px 48px rgba(4, 10, 22, 0.56), inset 0 1px 0 rgba(246, 204, 110, 0.08);
+}
+/* Non-auto standard scrollbar properties override the WebKit thumb states in Chromium. */
+@supports not selector(::-webkit-scrollbar) {
+  .dl-dropdown { scrollbar-width: thin; scrollbar-color: var(--dl-thumb) transparent; }
+}
+.dl-dropdown::-webkit-scrollbar { width: 10px; }
+.dl-dropdown::-webkit-scrollbar-track { background: transparent; margin: 10px 0; }
+.dl-dropdown::-webkit-scrollbar-thumb {
+  background: rgba(var(--dl-accent), 0.24) content-box;
+  border: 2px solid transparent;
+  border-radius: 999px;
+  min-height: 36px;
+  transition: background-color 160ms ease;
+}
+.dl-dropdown::-webkit-scrollbar-thumb:hover { background-color: var(--dl-hover); }
+.dl-dropdown::-webkit-scrollbar-thumb:active { background-color: var(--dl-active); }
+.dl-dropdown::-webkit-scrollbar-button { display: none; }
+@media (pointer: coarse) {
+  .dl-dropdown::-webkit-scrollbar { width: 8px; }
+  .dl-dropdown::-webkit-scrollbar-thumb { min-height: 32px; }
+}
+.dl-dropdown.above {
+  top: auto;
+  bottom: calc(100% + 10px);
+  transform-origin: bottom right;
+  transform: translateY(6px) scale(0.97);
 }
 .split-btn-wrap.open .dl-dropdown {
   opacity: 1;
   visibility: visible;
   transform: translateY(0) scale(1);
 }
+@media (min-width: 681px) {
+  .dl-dropdown { width: max-content; min-width: 272px; }
+}
+@media (max-width: 1100px) {
+  .dl-dropdown { left: 0; right: auto; transform-origin: top left; }
+  .dl-dropdown.above { transform-origin: bottom left; }
+}
 .dl-option {
-  width: 100%;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 10px 12px;
+  gap: 5px;
+  min-height: 38px;
+  padding: 7px 10px;
   border-radius: 11px;
   font-size: 13.5px;
-  font-weight: 500;
+  font-weight: 600;
+  line-height: 1.25;
   color: var(--ink-primary);
-  text-align: left;
   transition: background 150ms ease;
 }
-.dl-option:hover { background: var(--bg-soft); }
-.dl-option-tag {
-  font-size: 11px;
-  color: var(--ink-muted);
-  font-weight: 500;
-  margin-left: 6px;
-}
+.dl-option > span:first-child { margin-right: auto; }
+.dl-option[href]:hover { background: rgba(var(--dl-accent), 0.09); }
 .dl-dl-icon {
   width: 14px;
   height: 14px;
@@ -864,22 +912,28 @@ body[data-page="not-found"] .dn-switch {
   background: var(--border-subtle);
 }
 .dl-option-muted { color: var(--ink-secondary); font-size: 13px; }
-.dl-option-disabled {
-  color: var(--ink-muted);
-  cursor: default;
-}
-.dl-option-disabled:hover { background: transparent; }
-.dl-status-pill {
+.dl-option[aria-disabled] { cursor: not-allowed; }
+.dl-option[aria-disabled] > span:first-child { opacity: 0.56; }
+.split-main[href] .dl-unavailable,
+.split-main[aria-disabled] svg:first-child,
+.dl-option[aria-disabled] svg,
+.dl-option[href] .dl-status-pill { display: none; }
+.dl-option-tag, .dl-status-pill {
   display: inline-flex;
   align-items: center;
-  padding: 2px 8px;
+  height: 20px;
+  padding: 0 7px;
   border-radius: 999px;
   font-size: 11px;
-  font-weight: 600;
-  background: var(--bg-soft);
-  border: 1px solid var(--border-subtle);
-  color: var(--ink-muted);
-  line-height: 1.4;
+  font-weight: 650;
+  white-space: nowrap;
+  background: var(--dl-muted-bg);
+  color: var(--dl-muted-ink);
+}
+.dl-option-tag {
+  background: var(--accent-chip-bg);
+  border: 1px solid var(--accent-chip-border);
+  color: var(--accent-chip-ink);
 }
 
 .secondary-pill {
@@ -2778,9 +2832,9 @@ body[data-page="not-found"] .dn-switch {
   }
   .split-btn-wrap { width: 100%; }
   .split-pill { width: 100%; height: 50px; }
-  .split-main { flex: 1; justify-content: center; padding: 0 12px 0 20px; font-size: 14.5px; }
+  .split-main { flex: 1; justify-content: center; text-align: center; padding: 0 12px 0 20px; font-size: 14.5px; }
   .split-caret { width: 48px; }
-  .dl-dropdown { width: 100%; min-width: 0; }
+  .dl-dropdown { width: 100%; }
   .secondary-pill { width: 100%; height: 50px; font-size: 14px; }
 
   .hero-bottom-bar { padding-top: 4px; gap: 6px; }

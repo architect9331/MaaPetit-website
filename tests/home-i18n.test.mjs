@@ -63,3 +63,25 @@ test("中英文首页使用同一套文案键，切换链接指向另一语言�
     }
   }
 });
+
+test("两种语言共用六个平台及下载地址，主按钮和菜单使用对应语言", () => {
+  const menus = ["zh-CN", "en"].map((lang) => {
+    const copy = HOME_COPY[lang];
+    const page = read(lang === "en" ? "dist/en/index.html" : "dist/index.html");
+    const data = JSON.parse(page.match(/id="home-data">(.+?)<\/script>/s)[1]);
+    const menu = page.match(/id="dlWrap">([\s\S]+?)<a class="secondary-pill"/)[1];
+    assert.ok(menu.includes(`id="dlMainLabel">${copy.selectDownload}</span>`));
+    assert.ok(menu.includes(`aria-label="${copy.chooseBuild}"`));
+    assert.ok(menu.includes(`<span>${copy.allReleases}</span>`));
+    assert.equal(menu.split(`class="dl-status-pill">${copy.comingSoon}</span>`).length - 1, 6);
+    assert.equal(data.device, copy.device);
+    assert.equal(data.selectDownload, copy.selectDownload);
+    for (const key of ["download", "unsupported"]) {
+      assert.equal(data[key], copy[key]);
+      assert.match(data[key], /\{platform\}/);
+    }
+    return Array.from(menu.matchAll(/data-dl-platform="([^"]+)" ([^>]+)>/g), ([, id, link]) => [id, link]);
+  });
+  assert.deepEqual(menus[0].map(([id]) => id), ["win-x64", "win-arm64", "linux-x64", "linux-arm64", "macos", "android"]);
+  assert.deepEqual(menus[0], menus[1]);
+});

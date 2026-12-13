@@ -78,11 +78,13 @@ const source = path.resolve(process.env.MAAPETIT_SOURCE_DIR || path.join(root, "
 
 构建脚本在清空 `dist/` 前会先预读本地已有的 `dist/release.json` 与根目录 `upstream.json`，随后按三级顺序获取最新发行版信息：
 
-1. **实时 GitHub API**：请求 `https://api.github.com/repos/architect9331/MaaPetit/releases?per_page=10`（15 秒超时，若环境中存在 `GH_TOKEN` 则自动附带 `Bearer` 鉴权头），选取最新一个非草稿且包含 `MaaPetit-v*-win-x86_64.zip` 附件的 Release，提取 `tag_name`、`published_at`、`html_url`、`body` 与安装包大小和直链。
+1. **实时 GitHub API**：请求 `https://api.github.com/repos/architect9331/MaaPetit/releases?per_page=10`（15 秒超时，若环境中存在 `GH_TOKEN` 则自动附带 `Bearer` 鉴权头），选取最新一个非草稿且含可识别安装包的 Release，提取 `tag_name`、`published_at`、`html_url`、`body` 与安装包大小和直链。
 2. **本地缓存 `dist/release.json`**：当离线开发或遇到 API 限流失败时，若上次构建留存的 `dist/release.json` 含有效下载附件，则直接复用上次快照与发行说明正文。
 3. **`upstream.json` 元数据兜底**：若首次离线构建且无本地缓存，则回退读取仓库内 `upstream.json` 的 `release` 版本号构造 GitHub Release 标签页链接。
 
-构建脚本将最终快照写入 `dist/release.json`，并把版本号与下载链接写入 `dist/index.html` 和 `dist/en/index.html`。两种语言的下载按钮都可以在客户端请求完成前使用。
+构建脚本和浏览器共用 [下载包匹配规则](../src/downloads.js)。Windows x64 和 ARM64 优先使用 ZIP，缺少 ZIP 时使用对应安装程序。Linux x64 和 ARM64 使用 `.tar.gz`。只匹配同一版本的完整安装包，跳过补丁、校验文件和源码。
+
+构建结果写入 `dist/release.json`，版本号和下载链接同步写入中英文首页。切换语言时，主按钮、设备标签和菜单文案随页面更新，保留当前设备的置顶顺序和最新下载链接。浏览器识别设备后，从菜单中的 Windows、Linux、macOS 和 Android 选项匹配当前平台。没有对应下载时，主入口显示「平台名 暂不支持」，菜单项显示「适配中」并禁用。苹果移动设备和未识别的设备显示「选择下载版本」，可手动选择可用安装包。浏览器在空闲时刷新发行信息，缓存 30 分钟。换版时同步移除新版本缺少的下载链接。
 
 ## 6. Cloudflare Workers Static Assets 输出规范
 
