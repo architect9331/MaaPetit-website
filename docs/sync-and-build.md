@@ -17,6 +17,16 @@ const source = path.resolve(process.env.MAAPETIT_SOURCE_DIR || path.join(root, "
   - 文档截图：`docs/images/*.{png,webp,jpg,jpeg,gif,svg}`（跳过同名 `icon.png`，统一复制到 `dist/assets/`）。
   - 文档正文：多页模式读取 `docs/nav.json`、`docs/zh-cn/**/*.md` 与 `docs/en-us/**/*.md`；旧版兜底模式读取 `docs/manual.md` 与 `docs/manual.en.md`。
 
+### 首页语言选择
+
+`build.mjs` 将 `src/home-copy.mjs` 接入现有的 `COPY` 字典，使用同一份 `src/home.html` 生成中文首页 `/` 和英文首页 `/en/`。每页只包含当前语言的下载提示、功能介绍和截图说明。
+
+- 每次访问 `/` 时，`src/home-language.js` 读取浏览器首选语言。中文（`zh` 或 `zh-*`）和无法获取语言时显示中文，其余语言进入英文首页。
+- 直接访问 `/?lang=zh`、`/en/` 或具体文档时，以链接指定的语言为准。网站不持久化手动选择的语言。
+- 首次点击首页语言按钮时，页面按需读取另一语言的静态首页。文案和链接原位更新，保留查询参数、锚点、滚动位置、功能分类和截图。加载失败时保留当前内容并提示重试。
+- 验证切换时，分别点击「向下探索功能」和手动滚动进入功能区，选中工作台第 5 张截图后往返切换语言。检查画面没有返回首屏，截图仍为第 5 张，文档链接指向当前语言的工作台手册。
+- 执行 `npm run build` 后，用 `node --test` 检查语言优先级、双语文案和生成的首页及文档链接。
+
 ## 2. 双语多页文档站模式（存在 `docs/nav.json`）
 
 当 `path.join(source, "docs", "nav.json")` 存在且包含有效 `sections` 时，`build.mjs` 自动进入多页文档构建模式：
@@ -28,7 +38,7 @@ const source = path.resolve(process.env.MAAPETIT_SOURCE_DIR || path.join(root, "
   - 分组子页面：按 `nav.json` 中 `manual`（使用文档）、`protocol`（协议规范）、`develop`（开发文档）及 `children` 嵌套项顺序，将每篇 `docs/zh-cn/<file>` 渲染到 `dist/docs/<slug>/index.html`（`/docs/<slug>/`）。
 - **英文文档（`en-us`，前缀 `/en/docs`）**：
   - 语言总览页：`docs/en-us/README.md` -> `dist/en/docs/index.html`（`/en/docs/`）。
-  - 分组子页面：严格 1:1 镜像生成 `/en/docs/<slug>/`，左栏语言切换按钮可在中英文同路径页面之间直接互跳（例如 `/docs/develop/architecture/` <-> `/en/docs/develop/architecture/`）。
+  - 分组子页面：严格 1:1 镜像生成 `/en/docs/<slug>/`，顶栏语言切换按钮可在中英文同路径页面之间直接互跳（例如 `/docs/develop/architecture/` <-> `/en/docs/develop/architecture/`）。
 
 ### Markdown 渲染、链接重写与安全转义
 
@@ -38,16 +48,16 @@ const source = path.resolve(process.env.MAAPETIT_SOURCE_DIR || path.join(root, "
    - 围栏代码块包裹为 `.code-block`，顶部附带语言标识与 `[data-copy-code]` 一键复制按钮（由 `src/app.js` 绑定剪贴板写入与提示反馈，无内联脚本）。
 3. **相对链接自动重写**：
    - 指向 `docs/zh-cn/*.md` 或 `docs/en-us/*.md` 的相对链接按当前文档所在目录解析后，重写为站内规范路由 `/docs/.../` 或 `/en/docs/.../`，并完整保留 `#anchor` 片段。
-   - `docs/README.md` -> `/docs/`；`docs/manual.md` -> `/docs/manual/`；`docs/manual.en.md` -> `/en/docs/manual/`；根目录 `README.md` / `README.en.md` -> `/`。
+   - `docs/README.md` -> `/docs/`；`docs/manual.md` -> `/docs/manual/`；`docs/manual.en.md` -> `/en/docs/manual/`；根目录 `README.md` 和 `README.en.md` 分别指向 `/?lang=zh` 和 `/en/`。
    - 指向主仓其他源码或许可文件的相对路径（如 `../../../LICENSE`）自动重写为 `https://github.com/architect9331/MaaPetit/blob/main/<路径>` 并补齐 `target="_blank" rel="noopener noreferrer"`。
 4. **多层级图片重写与等比显示**：文档中的 `docs/images/` 相对路径重写为 `/assets/` 下带内容哈希的地址。图片由 `<figure class="docs-figure">` 包裹，支持点击灯箱放大。概览截图随昼夜主题切换。构建时读取本地 PNG 的实际尺寸并输出 `width` 和 `height`。未知尺寸的图片及尺寸不一致的昼夜图对由浏览器按实际图像尺寸排版。正文插图保持原比例，宽度受容器和原始像素限制。
 5. **标题锚点规则**：标题先经 `decodeHtmlEntities()` 解码实体，再按 GitHub 规则生成小写锚点 `id`（重名自动追加 `-1`、`-2`），避免英文 `&` 等字符产生死链。
 
 ### 三栏布局、搜索索引与 `sitemap.xml`
 
-- **三栏响应式骨架（`.doc-layout`）**：左栏提供语言切换、`/` 快捷键搜索框与可折叠导航树（折叠状态持久化至 `localStorage`，当前页所在分组自动展开）；中栏包含面包屑、正文、`在 GitHub 上编辑此页` 外链与按 `nav.json` 阅读顺序排列的上一页/下一页卡片；右栏在 `>= 1280px` 展示本页 `h2`/`h3` 目录与滚动高亮，窄屏下转为正文顶部折叠目录 `.inline-toc` 及移动端底部抽屉 + `.manual-fab`。
+- **三栏响应式骨架（`.doc-layout`）**：左栏提供 `/` 快捷键筛选框与可折叠导航树（折叠状态持久化至 `localStorage`，当前页所在分组自动展开）；中栏包含面包屑、正文、`在 GitHub 上编辑此页` 外链与按 `nav.json` 阅读顺序排列的上一页/下一页卡片；右栏在 `>= 1280px` 展示本页 `h2`/`h3` 目录与滚动高亮，窄屏下转为正文顶部折叠目录 `.inline-toc` 及移动端底部抽屉 + `.manual-fab`。
 - **跨文档搜索索引**：生成 `dist/docs/search-zh.json` 与 `dist/docs/search-en.json`，收录每页 `url`、`title`、`section`、`headings` 与纯文本摘要，自动裁剪单文件体积不超过 `118 KB`。`src/app.js` 在用户首次聚焦搜索框或按下 `/` 时按当前语言懒加载对应 JSON，支持多词匹配、键盘上下选择与回车直达。
-- **站点地图**：`dist/sitemap.xml` 自动收录 `/` 以及构建产出的全部中英文文档路由。
+- **站点地图**：`dist/sitemap.xml` 自动收录 `/`、`/en/` 以及构建产出的全部中英文文档路由。
 
 ## 3. 历史 `/manual/` 锚点零断链跳转
 
@@ -62,7 +72,7 @@ const source = path.resolve(process.env.MAAPETIT_SOURCE_DIR || path.join(root, "
 当 `MAAPETIT_SOURCE_DIR` 指向尚未引入 `docs/nav.json` 的历史版本源码时，`build.mjs` 自动切换回单页兜底模式：
 
 - 读取 `docs/manual.md` 渲染至 `dist/manual/index.html`（`/manual/`），读取 `docs/manual.en.md` 渲染至 `dist/manual/en/index.html`（`/manual/en/`）。
-- 自动将 `src/home.html` 中指向 `/docs/...` 与 `/en/docs/` 的入口链接回退替换为 `/manual/...`、`/manual/en/`，并将 `/docs/develop/` 回退指向固定 Release 标签（读取 `upstream.json` 的 `release` 字段，如 `v0.1.18`）下的 GitHub `BUILDING.md` 链接，避免主仓默认分支移除 `BUILDING.md` 后出现 404。
+- 中英文首页的文档入口和功能链接分别指向 `/manual/` 和 `/manual/en/`，功能链接带上对应语言的旧版章节锚点。
 
 ## 5. GitHub Release 三级快照回退
 
@@ -72,7 +82,7 @@ const source = path.resolve(process.env.MAAPETIT_SOURCE_DIR || path.join(root, "
 2. **本地缓存 `dist/release.json`**：当离线开发或遇到 API 限流失败时，若上次构建留存的 `dist/release.json` 含有效下载附件，则直接复用上次快照与发行说明正文。
 3. **`upstream.json` 元数据兜底**：若首次离线构建且无本地缓存，则回退读取仓库内 `upstream.json` 的 `release` 版本号构造 GitHub Release 标签页链接。
 
-最终快照写入 `dist/release.json`，同时把版本号、包体积、上海时区发布日期与经过 HTML 转义和 Emoji 徽标转换（`transformReleaseHeadings`）的更新日志静态注入 `dist/index.html`，使首页首屏下载按钮无需等待客户端请求即可工作。
+构建脚本将最终快照写入 `dist/release.json`，并把版本号与下载链接写入 `dist/index.html` 和 `dist/en/index.html`。两种语言的下载按钮都可以在客户端请求完成前使用。
 
 ## 6. Cloudflare Workers Static Assets 输出规范
 
