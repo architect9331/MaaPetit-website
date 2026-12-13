@@ -2434,7 +2434,7 @@ body[data-page="not-found"] .dn-switch {
   position: sticky;
   top: 72px;
   height: calc(100vh - 72px);
-  padding: 36px 24px 36px 16px;
+  padding: 36px 24px calc(82px + env(safe-area-inset-bottom)) 16px;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -2471,35 +2471,6 @@ body[data-page="not-found"] .dn-switch {
   border-left-color: var(--seg-indicator);
   font-weight: 700;
 }
-.docs-top-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  align-self: flex-start;
-  flex: none;
-  gap: 8px;
-  margin-top: 4px;
-  height: 38px;
-  padding: 0 14px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--accent-secondary-border);
-  background: var(--bg-popover);
-  color: var(--accent-secondary-ink);
-  font-size: 13px;
-  font-weight: 600;
-  transition: opacity 180ms ease, transform 180ms ease, background 150ms ease;
-}
-.docs-top-btn:disabled {
-  visibility: hidden;
-  opacity: 0;
-  transform: translateY(4px);
-}
-.docs-top-btn svg { width: 18px; height: 18px; transition: transform 150ms ease; }
-.docs-top-btn:is(:hover, :focus-visible) {
-  border-color: var(--accent-chip-ink);
-  background: var(--accent-chip-bg);
-}
-.docs-top-btn:is(:hover, :focus-visible) svg { transform: translateY(-2px); }
 
 /* Command Palette (Cmd+K) */
 .cmdk-overlay {
@@ -2628,34 +2599,36 @@ body[data-page="not-found"] .dn-switch {
   transition: opacity 200ms ease, visibility 200ms;
 }
 .docs-sidebar-backdrop.open { opacity: 1; visibility: visible; }
-.docs-mobile-actions {
-  display: none;
+.docs-actions {
   position: fixed;
-  right: calc(16px + env(safe-area-inset-right));
-  bottom: calc(20px + env(safe-area-inset-bottom));
+  right: calc(24px + env(safe-area-inset-right));
+  bottom: calc(24px + env(safe-area-inset-bottom));
   z-index: 90;
+  display: flex;
   flex-direction: column;
-  border: 1px solid var(--accent-secondary-border);
   border-radius: var(--radius-pill);
   background: var(--bg-popover);
   color: var(--accent-secondary-ink);
   box-shadow: var(--popover-shadow);
 }
-.docs-mobile-actions button {
+.docs-actions button {
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: 46px;
+  height: 46px;
   border-radius: 50%;
 }
-.docs-mobile-actions button:active { background: var(--accent-chip-bg); }
-#docsMobileTop::after {
-  pointer-events: none;
-  content: "";
+.docs-actions button:is(:hover, :focus-visible, :active) { background: var(--accent-chip-bg); }
+#docsBackTopBtn { position: relative; }
+.docs-progress-ring {
   position: absolute;
-  inset: 50% 10px auto;
-  height: 1px;
-  background: var(--accent-secondary-border);
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+@media (width > 920px) {
+  #docsMobileFab { display: none; }
 }
 .docs-sidebar-mobile-close {
   display: none;
@@ -2725,26 +2698,13 @@ body[data-page="not-found"] .dn-switch {
     --sidebar-width: 264px;
     grid-template-columns: var(--rail-width, var(--sidebar-width)) minmax(0, 1fr);
   }
+  .docs-toc { display: none; }
   .docs-inline-toc { display: block; }
 }
 @media (920px < width <= 1180px) {
-  /* Reuse the desktop button below the left rail when the TOC moves inline. */
-  .docs-sidebar { height: calc(100dvh - 144px); padding-bottom: 16px; }
-  .docs-toc {
-    grid-area: 1 / 1;
-    top: calc(100dvh - 72px);
-    height: 72px;
-    padding: 0;
-    justify-content: center;
-    border-top: 1px solid var(--border-subtle);
-    border-right: 1px solid var(--border-subtle);
-  }
-  .docs-toc-title, .docs-toc-list { display: none; }
-  .docs-top-btn { align-self: center; margin: 0; }
-  .sidebar-collapsed .docs-toc { border: 0; }
-  .sidebar-collapsed .docs-top-btn { width: 44px; height: 44px; padding: 0; }
-  .sidebar-collapsed .docs-top-btn span { display: none; }
-  .sidebar-collapsed .docs-top-btn svg { width: 20px; height: 20px; }
+  /* Without a right TOC, keep the article and pager outside the fixed button. */
+  .docs-main { padding-right: calc(82px + env(safe-area-inset-right)); }
+  .docs-pager-btn.next { margin-right: 0; }
 }
 @media (max-width: 960px) {
   .docs-search-trigger {
@@ -2791,8 +2751,12 @@ body[data-page="not-found"] .dn-switch {
     padding-top: 18px;
     background: var(--bg-page);
   }
-  .docs-mobile-actions { display: flex; }
-  .docs-toc { display: none; }
+  .docs-actions {
+    right: calc(16px + env(safe-area-inset-right));
+    bottom: calc(20px + env(safe-area-inset-bottom));
+    border: 1px solid var(--accent-secondary-border);
+  }
+  .docs-actions button { width: 44px; height: 44px; }
   /* Clear the fixed controls throughout scrolling (16px inset + 46px pill + 12px gap). */
   .docs-main { padding-bottom: calc(52px + env(safe-area-inset-bottom)); }
   .docs-main:not(:has(.docs-pager)) { padding-bottom: calc(122px + env(safe-area-inset-bottom)); }

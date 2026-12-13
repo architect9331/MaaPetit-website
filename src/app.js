@@ -147,16 +147,25 @@ const easeOutCubicLogo = (t) => 1 - Math.pow(1 - t, 3);
 const easeInOutQuadLogo = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
 
 const docsBackTopBtn = document.getElementById("docsBackTopBtn");
-const docsMobileTop = document.getElementById("docsMobileTop");
+const docsReadingProgress = document.getElementById("docsReadingProgress");
+function updateDocsProgress() {
+  const y = window.scrollY;
+  const hidden = y <= 240;
+  if (hidden && docsBackTopBtn.hidden) return;
+
+  const distance = root.scrollHeight - root.clientHeight;
+  const percent = !hidden && distance > 0 ? Math.min(100, 100 * y / distance) : 0;
+  if (docsBackTopBtn.hidden !== hidden) docsBackTopBtn.hidden = hidden;
+  docsReadingProgress.style.strokeDashoffset = (100 - percent).toFixed(2);
+}
+if (docsBackTopBtn) {
+  window.addEventListener("resize", updateDocsProgress);
+  if ("ResizeObserver" in window) new ResizeObserver(updateDocsProgress).observe(root);
+}
+
 let scrollTicking = false;
 function updateTopbarProgress() {
-  if (docsMobileTop) {
-    const hidden = window.scrollY <= 240;
-    if (docsMobileTop.hidden !== hidden) {
-      docsMobileTop.hidden = hidden;
-      docsBackTopBtn.disabled = hidden;
-    }
-  }
+  if (docsBackTopBtn) updateDocsProgress();
   if (!topbarEl) return;
   const p = Math.min(1, Math.max(0, window.scrollY / 220));
   topbarEl.style.setProperty("--topbar-p", p.toFixed(3));
@@ -1614,7 +1623,6 @@ if (docsView) {
     window.scrollTo({ top: 0, behavior: reducedMotion.matches ? "instant" : "smooth" });
   };
   docsBackTopBtn.addEventListener("click", backToTop);
-  docsMobileTop.addEventListener("click", backToTop);
 
   // Theme-aware docs images
   const syncDocsThemeImages = () => {
@@ -1760,12 +1768,12 @@ if (docsView) {
       ["textContent", `.docs-brand-badge, .docs-top-tab, .docs-search-trigger-text, .nav-link-label,
         .qq-item-title, .qq-item-sub, .mobile-drawer-link span:first-child, .docs-sidebar-mobile-close span,
         .docs-nav-group-title, .docs-nav-item, #docsFilterEmpty > div, #openCmdkFromEmpty,
-        .docs-toc-title, #docsBackTopBtn span, #cmdkCount, #lbTitle`],
+        .docs-toc-title, #cmdkCount, #lbTitle`],
       ["innerHTML", ".cmdk-hints"],
       ["href", '.brand-wordmark, .docs-brand-badge, .docs-top-tab, .topbar-nav a[href^="/"], .mobile-drawer-link[href^="/"], .docs-nav-item'],
       ["aria-label", `#lightbox, #lbPrev, #lbNext, .brand-wordmark, .docs-top-tabs, .topbar-nav, #cmdkTrigger,
         .lang-switch, #themeToggle, #mobileMenuBtn, #docsSidebarToggle, #docsSidebar, #docsSidebarCloseBtn,
-        #docsFilterClear, #docsNavTree, .docs-branch-toggle, #docsToc, #docsBackTopBtn, #docsMobileTop,
+        #docsFilterClear, #docsNavTree, .docs-branch-toggle, #docsToc, #docsBackTopBtn,
         #docsMobileFab, .cmdk-modal`],
       ["title", ".lang-switch, #themeToggle, #docsSidebarToggle, #docsBackTopBtn"],
       ["placeholder", "#docsFilterInput, #cmdkInput"],
