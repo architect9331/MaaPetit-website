@@ -146,8 +146,13 @@ const mapRange = (v, a, b) => Math.max(0, Math.min(1, (v - a) / (b - a)));
 const easeOutCubicLogo = (t) => 1 - Math.pow(1 - t, 3);
 const easeInOutQuadLogo = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
 
+const docsMobileTop = document.getElementById("docsMobileTop");
 let scrollTicking = false;
 function updateTopbarProgress() {
+  if (docsMobileTop) {
+    const hidden = window.scrollY <= 240;
+    if (docsMobileTop.hidden !== hidden) docsMobileTop.hidden = hidden;
+  }
   if (!topbarEl) return;
   const p = Math.min(1, Math.max(0, window.scrollY / 220));
   topbarEl.style.setProperty("--topbar-p", p.toFixed(3));
@@ -1551,6 +1556,8 @@ if (featuresEl) {
 const docsView = document.getElementById("docsView");
 if (docsView) {
   const docsSidebar = document.getElementById("docsSidebar");
+  const docsSidebarToggle = document.getElementById("docsSidebarToggle");
+  const mobileDocs = window.matchMedia("(max-width: 920px)");
   const docsSidebarBackdrop = document.getElementById("docsSidebarBackdrop");
   const docsSidebarCloseBtn = document.getElementById("docsSidebarCloseBtn");
   const docsMobileFab = document.getElementById("docsMobileFab");
@@ -1558,6 +1565,7 @@ if (docsView) {
   const docsFilterClear = document.getElementById("docsFilterClear");
   const docsFilterSlash = document.getElementById("docsFilterSlash");
   const docsNavTree = document.getElementById("docsNavTree");
+  const currentLink = docsNavTree.querySelector('[aria-current="page"]');
   const docsFilterEmpty = document.getElementById("docsFilterEmpty");
   const docsArticle = document.getElementById("docsArticle");
   const docsTocList = document.getElementById("docsTocList");
@@ -1571,21 +1579,41 @@ if (docsView) {
   const cmdkResults = document.getElementById("cmdkResults");
   const cmdkCount = document.getElementById("cmdkCount");
 
+  const setSidebarCollapsed = (collapsed) => {
+    docsView.classList.toggle("sidebar-collapsed", collapsed);
+    docsSidebarToggle.setAttribute("aria-expanded", String(!collapsed));
+  };
+  docsSidebarToggle.addEventListener("click", () => {
+    setSidebarCollapsed(!docsView.classList.contains("sidebar-collapsed"));
+  });
+
   const openDocsMobileSidebar = () => {
-    docsSidebar?.classList.add("mobile-open");
-    docsSidebarBackdrop?.classList.add("open");
+    docsSidebar.classList.add("mobile-open");
+    docsSidebarBackdrop.classList.add("open");
+    docsMobileFab.setAttribute("aria-expanded", "true");
+    docsSidebarCloseBtn.focus({ preventScroll: true });
   };
   const closeDocsMobileSidebar = () => {
-    docsSidebar?.classList.remove("mobile-open");
-    docsSidebarBackdrop?.classList.remove("open");
+    if (!docsSidebar.classList.contains("mobile-open")) return;
+    docsSidebar.classList.remove("mobile-open");
+    docsSidebarBackdrop.classList.remove("open");
+    docsMobileFab.setAttribute("aria-expanded", "false");
+    if (mobileDocs.matches) docsMobileFab.focus({ preventScroll: true });
   };
 
-  docsMobileFab?.addEventListener("click", openDocsMobileSidebar);
-  docsSidebarBackdrop?.addEventListener("click", closeDocsMobileSidebar);
-  docsSidebarCloseBtn?.addEventListener("click", closeDocsMobileSidebar);
-  docsBackTopBtn?.addEventListener("click", () => {
-    window.scrollTo({ top: 0, behavior: reducedMotion.matches ? "auto" : "smooth" });
+  mobileDocs.addEventListener("change", closeDocsMobileSidebar);
+  docsMobileFab.addEventListener("click", openDocsMobileSidebar);
+  docsSidebarBackdrop.addEventListener("click", closeDocsMobileSidebar);
+  docsSidebarCloseBtn.addEventListener("click", closeDocsMobileSidebar);
+  docsNavTree.addEventListener("click", (event) => {
+    if (event.target.closest('a[href^="#"]')) closeDocsMobileSidebar();
   });
+  const backToTop = () => {
+    docsArticle.focus({ preventScroll: true });
+    window.scrollTo({ top: 0, behavior: reducedMotion.matches ? "instant" : "smooth" });
+  };
+  docsBackTopBtn.addEventListener("click", backToTop);
+  docsMobileTop.addEventListener("click", backToTop);
   docsInlineTocBtn?.addEventListener("click", () => {
     docsInlineToc?.classList.toggle("open");
   });
@@ -1698,6 +1726,23 @@ if (docsView) {
           writeCollapsed(collapsed);
         }
       });
+    });
+  }
+
+  // Restore after branch visibility is resolved. Never scroll the article to reveal a nav link.
+  if (currentLink) {
+    const scrollKey = `maapetit-doc-scroll-${document.documentElement.lang}`;
+    try {
+      docsSidebar.scrollTop = Number(sessionStorage.getItem(scrollKey));
+    } catch {}
+    const link = currentLink.getBoundingClientRect();
+    const sidebar = docsSidebar.getBoundingClientRect();
+    const top = mobileDocs.matches ? docsSidebarCloseBtn.parentElement.getBoundingClientRect().bottom : sidebar.top;
+    if (link.top < top) docsSidebar.scrollTop -= top - link.top + 12;
+    else if (link.bottom > sidebar.bottom) docsSidebar.scrollTop += link.bottom - sidebar.bottom + 12;
+
+    window.addEventListener("pagehide", () => {
+      try { sessionStorage.setItem(scrollKey, String(docsSidebar.scrollTop)); } catch {}
     });
   }
 
@@ -1947,7 +1992,8 @@ if (docsView) {
       const tag = (document.activeElement?.tagName || "").toLowerCase();
       if (tag !== "input" && tag !== "textarea" && !document.activeElement?.isContentEditable) {
         e.preventDefault();
-        if (window.matchMedia("(max-width: 920px)").matches) openDocsMobileSidebar();
+        if (mobileDocs.matches) openDocsMobileSidebar();
+        else setSidebarCollapsed(false);
         docsFilterInput.focus();
       }
     } else if (e.key === "Escape") {

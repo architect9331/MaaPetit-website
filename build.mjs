@@ -471,7 +471,8 @@ const COPY = {
     footerNote: "开源社区项目 · AGPL-3.0-only · 《星布谷地》(Petit Planet) 相关游戏内容与商标归其权利方所有。",
     docsMetaUpdated: "适配《星布谷地》当前版本",
     docsFootNote: "AGPL-3.0-only · MaaPetit 官方文档",
-    backTop: "回到顶部 ↑",
+    backTop: "回到顶部",
+    toggleSidebar: "切换文档目录",
     tocLabel: "文档目录",
     tocFab: "文档目录",
     tocClose: "关闭目录",
@@ -535,7 +536,8 @@ const COPY = {
     footerNote: "Open-source community project · AGPL-3.0-only · Petit Planet assets and trademarks belong to their respective owners.",
     docsMetaUpdated: "Updated for Petit Planet",
     docsFootNote: "AGPL-3.0-only · MaaPetit Docs",
-    backTop: "Back to top ↑",
+    backTop: "Back to top",
+    toggleSidebar: "Toggle documentation sidebar",
     tocLabel: "Documentation",
     tocFab: "Contents",
     tocClose: "Close navigation",
@@ -1059,6 +1061,25 @@ const renderCmdkModal = (c, searchUrl, pageCount) => `<div class="cmdk-overlay" 
   </div>
 </div>`;
 
+function renderSidebarToggle(c) {
+  return `<button type="button" class="docs-sidebar-toggle" id="docsSidebarToggle" aria-controls="docsSidebar" aria-expanded="true" aria-label="${escapeHtml(c.toggleSidebar)}" title="${escapeHtml(c.toggleSidebar)}">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <rect x="2.5" y="4" width="19" height="16" rx="3"/><path d="M9 4v16"/><path class="docs-toggle-arrow" d="m16.5 9-3 3 3 3"/>
+    </svg>
+  </button>`;
+}
+
+function renderMobileDocsActions(c) {
+  return `<div class="docs-mobile-actions">
+  <button type="button" id="docsMobileTop" aria-label="${escapeHtml(c.backTop)}" hidden>
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14M12 20V8m-6 6 6-6 6 6"/></svg>
+  </button>
+  <button type="button" id="docsMobileFab" aria-controls="docsSidebar" aria-expanded="false" aria-label="${escapeHtml(c.tocFab)}">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h8M4 6h.1M4 12h.1M4 18h.1"/></svg>
+  </button>
+</div>`;
+}
+
 function renderSidebarTree(locale, currentSlug) {
   const locMeta = navData.locales[locale];
   const lang = locMeta.htmlLang || (locale === "en-us" ? "en" : "zh-CN");
@@ -1222,6 +1243,7 @@ if (isMultiPage) {
       const body = `<div id="docsView" class="docs-view">
   <div class="docs-sidebar-backdrop" id="docsSidebarBackdrop"></div>
   <div class="docs-shell">
+    ${renderSidebarToggle(c)}
     <aside class="docs-sidebar" id="docsSidebar" aria-label="${escapeHtml(c.tocLabel)}">
       <div class="docs-sidebar-mobile-close">
         <span>${escapeHtml(c.tocLabel)}</span>
@@ -1246,7 +1268,7 @@ if (isMultiPage) {
       </div>
     </aside>
     <main id="main" class="docs-main">
-      <article class="docs-article-wrap" id="docsArticle">
+      <article class="docs-article-wrap" id="docsArticle" tabindex="-1">
         ${breadcrumbHtml}
         <h1 class="docs-page-title">${escapeHtml(page.title)}</h1>
         ${page.description ? `<p class="docs-page-lead">${escapeHtml(page.description)}</p>` : ""}
@@ -1270,14 +1292,11 @@ if (isMultiPage) {
     <aside class="docs-toc" id="docsToc" aria-label="${escapeHtml(c.onThisPage)}">
       <div class="docs-toc-title">${escapeHtml(c.onThisPage)}</div>
       <div class="docs-toc-list" id="docsTocList">${tocLinksHtml}</div>
-      <button type="button" class="docs-top-btn" id="docsBackTopBtn">${escapeHtml(c.backTop)}</button>
+      <button type="button" class="docs-top-btn" id="docsBackTopBtn">${escapeHtml(c.backTop)} ↑</button>
     </aside>
   </div>
 </div>
-<button type="button" class="docs-mobile-fab" id="docsMobileFab">
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="16" y2="12"/><line x1="4" y1="18" x2="12" y2="18"/></svg>
-  <span>${escapeHtml(c.tocFab)}</span>
-</button>
+${renderMobileDocsActions(c)}
 ${renderCmdkModal(c, searchPlaceholder, `${orderedPages.length}${lang === "en" ? " docs" : " 篇文档"}`)}`;
 
       const pageTitle = `${page.title} · MaaPetit`;
@@ -1369,6 +1388,7 @@ ${renderCmdkModal(c, searchPlaceholder, `${orderedPages.length}${lang === "en" ?
     const body = `<div id="docsView" class="docs-view">
   <div class="docs-sidebar-backdrop" id="docsSidebarBackdrop"></div>
   <div class="docs-shell">
+    ${renderSidebarToggle(c)}
     <aside class="docs-sidebar" id="docsSidebar" aria-label="${escapeHtml(c.tocLabel)}">
       <div class="docs-sidebar-mobile-close">
         <span>${escapeHtml(c.tocLabel)}</span>
@@ -1390,7 +1410,7 @@ ${renderCmdkModal(c, searchPlaceholder, `${orderedPages.length}${lang === "en" ?
       <div class="docs-filter-empty" id="docsFilterEmpty" hidden><div>${escapeHtml(c.emptyFilter)}</div></div>
     </aside>
     <main id="main" class="docs-main">
-      <article class="docs-article-wrap" id="docsArticle">
+      <article class="docs-article-wrap" id="docsArticle" tabindex="-1">
         <h1 class="docs-page-title">${escapeHtml(title.replace(/ · MaaPetit$/, ""))}</h1>
         <p class="docs-page-lead">${escapeHtml(description)}</p>
         <div class="docs-prose">${html}</div>
@@ -1399,14 +1419,11 @@ ${renderCmdkModal(c, searchPlaceholder, `${orderedPages.length}${lang === "en" ?
     <aside class="docs-toc" id="docsToc" aria-label="${escapeHtml(c.onThisPage)}">
       <div class="docs-toc-title">${escapeHtml(c.onThisPage)}</div>
       <div class="docs-toc-list" id="docsTocList">${tocLinksHtml}</div>
-      <button type="button" class="docs-top-btn" id="docsBackTopBtn">${escapeHtml(c.backTop)}</button>
+      <button type="button" class="docs-top-btn" id="docsBackTopBtn">${escapeHtml(c.backTop)} ↑</button>
     </aside>
   </div>
 </div>
-<button type="button" class="docs-mobile-fab" id="docsMobileFab">
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="16" y2="12"/><line x1="4" y1="18" x2="12" y2="18"/></svg>
-  <span>${escapeHtml(c.tocFab)}</span>
-</button>`;
+${renderMobileDocsActions(c)}`;
     await writeFile(outPath, shell(title, description, url, body, "docs", lang));
     return toc.length;
   }
