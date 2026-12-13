@@ -1069,10 +1069,19 @@ function renderSidebarToggle(c) {
   </button>`;
 }
 
+const docsTopIcon = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14M12 20V8m-6 6 6-6 6 6"/></svg>`;
+
+function renderDocsBackTop(c) {
+  const label = escapeHtml(c.backTop);
+  return `<button type="button" class="docs-top-btn" id="docsBackTopBtn" aria-label="${label}" title="${label}" disabled>
+    ${docsTopIcon}<span>${label}</span>
+  </button>`;
+}
+
 function renderMobileDocsActions(c) {
   return `<div class="docs-mobile-actions">
   <button type="button" id="docsMobileTop" aria-label="${escapeHtml(c.backTop)}" hidden>
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14M12 20V8m-6 6 6-6 6 6"/></svg>
+    ${docsTopIcon}
   </button>
   <button type="button" id="docsMobileFab" aria-controls="docsSidebar" aria-expanded="false" aria-label="${escapeHtml(c.tocFab)}">
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h8M4 6h.1M4 12h.1M4 18h.1"/></svg>
@@ -1292,7 +1301,7 @@ if (isMultiPage) {
     <aside class="docs-toc" id="docsToc" aria-label="${escapeHtml(c.onThisPage)}">
       <div class="docs-toc-title">${escapeHtml(c.onThisPage)}</div>
       <div class="docs-toc-list" id="docsTocList">${tocLinksHtml}</div>
-      <button type="button" class="docs-top-btn" id="docsBackTopBtn">${escapeHtml(c.backTop)} ↑</button>
+      ${renderDocsBackTop(c)}
     </aside>
   </div>
 </div>
@@ -1419,7 +1428,7 @@ ${renderCmdkModal(c, searchPlaceholder, `${orderedPages.length}${lang === "en" ?
     <aside class="docs-toc" id="docsToc" aria-label="${escapeHtml(c.onThisPage)}">
       <div class="docs-toc-title">${escapeHtml(c.onThisPage)}</div>
       <div class="docs-toc-list" id="docsTocList">${tocLinksHtml}</div>
-      <button type="button" class="docs-top-btn" id="docsBackTopBtn">${escapeHtml(c.backTop)} ↑</button>
+      ${renderDocsBackTop(c)}
     </aside>
   </div>
 </div>

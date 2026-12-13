@@ -146,12 +146,16 @@ const mapRange = (v, a, b) => Math.max(0, Math.min(1, (v - a) / (b - a)));
 const easeOutCubicLogo = (t) => 1 - Math.pow(1 - t, 3);
 const easeInOutQuadLogo = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
 
+const docsBackTopBtn = document.getElementById("docsBackTopBtn");
 const docsMobileTop = document.getElementById("docsMobileTop");
 let scrollTicking = false;
 function updateTopbarProgress() {
   if (docsMobileTop) {
     const hidden = window.scrollY <= 240;
-    if (docsMobileTop.hidden !== hidden) docsMobileTop.hidden = hidden;
+    if (docsMobileTop.hidden !== hidden) {
+      docsMobileTop.hidden = hidden;
+      docsBackTopBtn.disabled = hidden;
+    }
   }
   if (!topbarEl) return;
   const p = Math.min(1, Math.max(0, window.scrollY / 220));
@@ -1569,7 +1573,6 @@ if (docsView) {
   const docsFilterEmpty = document.getElementById("docsFilterEmpty");
   const docsArticle = document.getElementById("docsArticle");
   const docsTocList = document.getElementById("docsTocList");
-  const docsBackTopBtn = document.getElementById("docsBackTopBtn");
 
   const cmdkOverlay = document.getElementById("cmdkOverlay");
   const cmdkTrigger = document.getElementById("cmdkTrigger");
@@ -1790,7 +1793,7 @@ if (docsView) {
       });
       docsArticle.innerHTML = page.article;
       docsTocList.innerHTML = page.toc;
-      docsTocList.parentElement.scrollTop = 0;
+      docsTocList.scrollTop = 0;
       bindDocsArticle();
       closeDocsMobileSidebar();
       closeLightbox();

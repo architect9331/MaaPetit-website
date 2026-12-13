@@ -27,6 +27,8 @@ for (const [lang, dir, legacy, contents, top] of [
       assert.match(drawer, /aria-controls="docsSidebar" aria-expanded="false"/);
       assert.ok(drawer.includes(`aria-label="${contents}"`));
       assert.ok(button("docsMobileTop").includes(`aria-label="${top}" hidden`));
+      assert.ok(button("docsBackTopBtn").includes(`aria-label="${top}" title="${top}" disabled`));
+      assert.ok(html.includes(`<span>${top}</span>`));
       if (multiPage) {
         const tree = html.match(/<nav [^>]*id="docsNavTree"[^>]*>([\s\S]*?)<\/nav>/)[1];
         assert.equal(tree.match(/aria-current="page"/g)?.length, 1, file);
