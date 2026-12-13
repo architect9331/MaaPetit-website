@@ -12,7 +12,9 @@ for (const [lang, dir, legacy, contents, top] of [
   test(`${lang}文档的侧栏、移动目录和回顶入口各自独立`, () => {
     const root = new URL(multiPage ? dir : legacy, dist);
     const pages = multiPage
-      ? readdirSync(root, { recursive: true }).filter((file) => file.endsWith("index.html"))
+      ? readdirSync(root, { recursive: true })
+          .map((file) => file.replaceAll("\\", "/"))
+          .filter((file) => file.endsWith("index.html"))
       : ["index.html"];
     assert.ok(pages.length);
     for (const file of pages) {
@@ -45,7 +47,9 @@ for (const [lang, dir, legacy, contents, top] of [
 
 test("双语文档逐页互链并使用相同的目录顺序和各自的搜索索引", { skip: !multiPage }, () => {
   const root = new URL("docs/", dist);
-  for (const file of readdirSync(root, { recursive: true }).filter((name) => name.endsWith("index.html"))) {
+  for (const file of readdirSync(root, { recursive: true })
+    .map((name) => name.replaceAll("\\", "/"))
+    .filter((name) => name.endsWith("index.html"))) {
     const zh = readFileSync(new URL(file, root), "utf8");
     const en = readFileSync(new URL(`en/docs/${file}`, dist), "utf8");
     const path = "/docs/" + file.replace(/index\.html$/, "");
