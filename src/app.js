@@ -1,3 +1,5 @@
+import { detectPlatform, selectRelease } from "./downloads.js";
+
 const root = document.documentElement;
 let isEn = root.lang === "en";
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -260,76 +262,105 @@ const dlWrap = document.getElementById("dlWrap");
 const dlCaretBtn = document.getElementById("dlCaretBtn");
 const dlMainBtn = document.getElementById("dlMainBtn");
 const dlMainLabel = document.getElementById("dlMainLabel");
+const dlMenu = document.getElementById("dlMenu");
 
-if (dlWrap && dlCaretBtn) {
-  dlCaretBtn.addEventListener("click", (e) => {
-    e.stopPropagation();
-    const open = dlWrap.classList.toggle("open");
-    dlCaretBtn.setAttribute("aria-expanded", String(open));
-  });
+let currentDownload;
 
-  dlWrap.querySelectorAll(".dl-option[href]").forEach((opt) => {
-    opt.addEventListener("click", () => {
-      dlWrap.classList.remove("open");
-      dlCaretBtn.setAttribute("aria-expanded", "false");
-    });
-  });
+function updateDownloadLabel() {
+  if (!currentDownload) {
+    dlMainLabel.textContent = homeData.selectDownload;
+    return;
+  }
+  const label = currentDownload.firstElementChild.textContent;
+  const template = currentDownload.href ? homeData.download : homeData.unsupported;
+  dlMainLabel.textContent = template.replace("{platform}", label);
+}
 
-  // Detect the Windows architecture before marking the current device.
-  const detectWindowsPlatform = async () => {
-    const ua = navigator.userAgent || "";
-    if (!/Windows/i.test(ua) || /Windows Phone/i.test(ua)) return null;
-    try {
-      if (navigator.userAgentData?.getHighEntropyValues) {
-        const v = await navigator.userAgentData.getHighEntropyValues(["architecture"]);
-        if (v?.architecture && /arm/i.test(v.architecture)) return "win-arm64";
-      }
-    } catch {}
-    if (/ARM64|aarch64/i.test(ua)) return "win-arm64";
-    return "win-x64";
+function closeDownloadMenu() {
+  if (!dlWrap?.classList.contains("open")) return;
+  if (dlMenu.contains(document.activeElement)) dlCaretBtn.focus({ preventScroll: true });
+  dlWrap.classList.remove("open");
+  dlMenu.inert = true;
+  dlCaretBtn.setAttribute("aria-expanded", "false");
+  window.removeEventListener("resize", closeDownloadMenu);
+  window.removeEventListener("scroll", closeDownloadMenu);
+}
+
+if (dlWrap && dlCaretBtn && dlMainBtn && dlMainLabel && dlMenu) {
+  const options = dlMenu.querySelectorAll("[data-dl-platform]");
+  const toggleMenu = (e) => {
+    e.preventDefault();
+    if (dlWrap.classList.contains("open")) return closeDownloadMenu();
+
+    const rect = dlWrap.getBoundingClientRect();
+    const above = rect.top - topbarEl.getBoundingClientRect().bottom;
+    const below = innerHeight - rect.bottom;
+    dlMenu.classList.toggle("above", above > below);
+    dlMenu.style.maxHeight = Math.max(above, below) - 16 + "px";
+    dlMenu.scrollTop = 0;
+    dlMenu.inert = false;
+    dlWrap.classList.add("open");
+    dlCaretBtn.setAttribute("aria-expanded", "true");
+    window.addEventListener("resize", closeDownloadMenu);
+    window.addEventListener("scroll", closeDownloadMenu, { passive: true });
   };
+  dlCaretBtn.addEventListener("click", toggleMenu);
+  dlMainBtn.addEventListener("click", (e) => {
+    if (!dlMainBtn.dataset.dlPlatform) toggleMenu(e);
+  });
+  dlMenu.addEventListener("click", (e) => {
+    if (e.target.closest("a[href]")) closeDownloadMenu();
+  });
 
-  detectWindowsPlatform().then((plat) => {
-    if (!plat) return;
-    const matchOpt = dlWrap.querySelector(`.dl-option[data-dl-platform="${plat}"]`);
-    if (!matchOpt || !dlMainBtn || !dlMainLabel) return;
-    dlMainBtn.dataset.dlPlatform = plat;
-    dlMainBtn.href = matchOpt.href;
-    dlMainLabel.textContent = homeData.downloads[plat] || dlMainLabel.textContent;
-    const nameSpan = matchOpt.querySelector("span");
-    if (nameSpan) {
-      const tag = document.createElement("span");
-      tag.className = "dl-option-tag";
-      tag.textContent = homeData.device;
-      nameSpan.append(tag);
+  for (const option of options) {
+    const icon = dlMainBtn.querySelector("svg").cloneNode(true);
+    icon.classList.add("dl-dl-icon");
+    option.append(icon);
+  }
+
+  const setDownload = (link, url) => {
+    if (url) {
+      link.href = url;
+      link.removeAttribute("aria-disabled");
+    } else {
+      link.removeAttribute("href");
+      link.setAttribute("aria-disabled", "true");
     }
+  };
+  const updateMain = () => {
+    if (currentDownload) setDownload(dlMainBtn, currentDownload.href);
+    updateDownloadLabel();
+  };
+  detectPlatform(navigator).then((platform) => {
+    if (!platform) return;
+    currentDownload = dlMenu.querySelector(`[data-dl-platform="${platform}"]`);
+    dlMainBtn.dataset.dlPlatform = platform;
+    const tag = document.createElement("span");
+    tag.className = "dl-option-tag";
+    tag.textContent = homeData.device;
+    currentDownload.firstElementChild.after(tag);
+    dlMenu.prepend(currentDownload);
+    updateMain();
   });
 
   // Idle-deferred live GitHub Releases sync (30-min localStorage cache)
-  const GH_CACHE_KEY = "maapetit-gh-meta-v2";
+  const GH_CACHE_KEY = "maapetit-gh-meta-v3";
+  const buildTag = document.querySelector("[data-release-version]").textContent;
   const GH_TTL_MS = 30 * 60 * 1000;
-  const PLAT_PATTERNS = {
-    "win-x64": /^MaaPetit-v.+-win-x86_64\.zip$/i,
-    "win-arm64": /^MaaPetit-v.+-win-(?:aarch64|arm64)\.zip$/i,
-  };
-
   const applyReleaseMeta = (meta) => {
-    if (!meta?.tag) return;
+    if (!meta?.tag || !meta.urls) return;
     document.querySelectorAll("[data-release-version]").forEach((el) => {
       el.textContent = meta.tag;
     });
-    if (meta.urls) {
-      for (const [plat, url] of Object.entries(meta.urls)) {
-        if (!url) continue;
-        document.querySelectorAll(`[data-dl-platform="${plat}"]`).forEach((el) => {
-          el.href = url;
-        });
-      }
+    for (const option of options) {
+      setDownload(option, meta.urls[option.dataset.dlPlatform]);
     }
+    updateMain();
   };
 
   let cached = null;
   try { cached = JSON.parse(localStorage.getItem(GH_CACHE_KEY) || "null"); } catch { cached = null; }
+  if (cached?.buildTag !== buildTag) cached = null;
   if (cached?.release) applyReleaseMeta(cached.release);
 
   const isFresh = cached && typeof cached.expiresAt === "number" && Date.now() < cached.expiresAt;
@@ -341,23 +372,21 @@ if (dlWrap && dlCaretBtn) {
         });
         if (res.status === 403 || res.status === 429) {
           try {
-            localStorage.setItem(GH_CACHE_KEY, JSON.stringify({ release: cached?.release || null, expiresAt: Date.now() + GH_TTL_MS * 2 }));
+            localStorage.setItem(GH_CACHE_KEY, JSON.stringify({ buildTag, release: cached?.release || null, expiresAt: Date.now() + GH_TTL_MS * 2 }));
           } catch {}
           return;
         }
         if (!res.ok) return;
-        const list = await res.json();
-        const rel = list.find((item) => !item.draft && Array.isArray(item.assets) && item.assets.some((a) => PLAT_PATTERNS["win-x64"].test(a.name)));
-        if (!rel) return;
+        const selected = selectRelease(await res.json());
+        if (!selected) return;
         const urls = {};
-        for (const [plat, re] of Object.entries(PLAT_PATTERNS)) {
-          const hit = rel.assets.find((a) => re.test(a.name));
-          if (hit?.browser_download_url) urls[plat] = hit.browser_download_url;
+        for (const [platform, asset] of Object.entries(selected.downloads)) {
+          urls[platform] = asset.browser_download_url;
         }
-        const releaseMeta = { tag: rel.tag_name, urls };
+        const releaseMeta = { tag: selected.release.tag_name, urls };
         applyReleaseMeta(releaseMeta);
         try {
-          localStorage.setItem(GH_CACHE_KEY, JSON.stringify({ release: releaseMeta, expiresAt: Date.now() + GH_TTL_MS }));
+          localStorage.setItem(GH_CACHE_KEY, JSON.stringify({ buildTag, release: releaseMeta, expiresAt: Date.now() + GH_TTL_MS }));
         } catch {}
       } catch {}
     }, 1800);
@@ -365,10 +394,7 @@ if (dlWrap && dlCaretBtn) {
 }
 
 document.addEventListener("click", (e) => {
-  if (dlWrap && !dlWrap.contains(e.target)) {
-    dlWrap.classList.remove("open");
-    dlCaretBtn?.setAttribute("aria-expanded", "false");
-  }
+  if (dlWrap && !dlWrap.contains(e.target)) closeDownloadMenu();
   if (qqWrap && !qqWrap.contains(e.target)) {
     qqWrap.classList.remove("open");
     qqBtn?.setAttribute("aria-expanded", "false");
@@ -1453,7 +1479,7 @@ if (featuresEl) {
     });
     homeData = data;
     homeDataEl.textContent = json;
-    dlMainLabel.textContent = data.downloads[dlMainBtn.dataset.dlPlatform];
+    updateDownloadLabel();
     const tag = dlWrap.querySelector(".dl-option-tag");
     if (tag) tag.textContent = data.device;
     renderTab(activeTabIdx, false, activeItemIdx);
@@ -1966,8 +1992,7 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   if (e.key === "Escape") {
-    dlWrap?.classList.remove("open");
-    dlCaretBtn?.setAttribute("aria-expanded", "false");
+    closeDownloadMenu();
     qqWrap?.classList.remove("open");
     qqBtn?.setAttribute("aria-expanded", "false");
     closeMobileDrawer();

@@ -4,8 +4,9 @@ import { cp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { transform as esbuildTransform } from "esbuild";
+import { build as bundle, transform as esbuildTransform } from "esbuild";
 import { Marked } from "marked";
+import { selectRelease } from "./src/downloads.js";
 import { HOME_COPY } from "./src/home-copy.mjs";
 
 const execFileAsync = promisify(execFile);
@@ -20,11 +21,6 @@ const releasesUrl = `${repo}/releases`;
 const mirrorUrl = "https://mirrorchyan.com/zh/projects?rid=MaaPetit&amp;source=maapetit_website";
 const qqChatUrl = "https://qm.qq.com/q/h3XPlRMBYQ";
 const qqDevUrl = "https://qm.qq.com/q/21lY12tVIc";
-const PLATFORM_PATTERNS = {
-  "win-x64": /^MaaPetit-v.+-win-x86_64\.zip$/i,
-  "win-arm64": /^MaaPetit-v.+-win-(?:aarch64|arm64)\.zip$/i,
-};
-const assetPattern = PLATFORM_PATTERNS["win-x64"];
 const SEARCH_INDEX_MAX_BYTES = 118 * 1024;
 
 const escapeHtml = (value) =>
@@ -346,8 +342,11 @@ const stylesFile = `styles.${hashBuf(minStyles)}.css`;
 await writeFile(path.join(output, "assets", stylesFile), minStyles);
 const stylesUrl = `/assets/${stylesFile}`;
 
-const rawApp = await readFile(path.join(root, "src", "app.js"), "utf8");
-const minApp = (await esbuildTransform(rawApp, { loader: "js", minify: true, target: ["es2020"] })).code;
+const app = await bundle({
+  entryPoints: [path.join(root, "src", "app.js")],
+  bundle: true, write: false, minify: true, target: "es2020",
+});
+const minApp = app.outputFiles[0].text;
 const appFile = `app.${hashBuf(minApp)}.js`;
 await writeFile(path.join(output, "assets", appFile), minApp);
 const appUrl = `/assets/${appFile}`;
@@ -384,33 +383,21 @@ let stargazersCount = Number(cachedSnapshot?.stargazers_count) || 0;
   } else if (repoSettled.status === "rejected") {
     console.warn(`Star count unavailable; keeping fallback: ${repoSettled.reason?.message || repoSettled.reason}`);
   }
-  if (relSettled.status === "fulfilled") {
-    const release = relSettled.value.find(
-      (item) => !item.draft && item.assets.some((asset) => assetPattern.test(asset.name)),
-    );
-    if (release) {
-      const matchedAssets = [];
-      for (const re of Object.values(PLATFORM_PATTERNS)) {
-        const hit = release.assets.find((item) => re.test(item.name));
-        if (hit) {
-          matchedAssets.push({
-            name: hit.name,
-            size: hit.size,
-            browser_download_url: hit.browser_download_url,
-          });
-        }
-      }
-      snapshot = {
-        tag_name: release.tag_name,
-        published_at: release.published_at,
-        html_url: release.html_url,
-        body: release.body || "",
-        stargazers_count: stargazersCount,
-        assets: matchedAssets,
-      };
-    }
+  const selected = relSettled.status === "fulfilled" && selectRelease(relSettled.value);
+  if (selected) {
+    const { release, downloads } = selected;
+    snapshot = {
+      tag_name: release.tag_name,
+      published_at: release.published_at,
+      html_url: release.html_url,
+      body: release.body || "",
+      stargazers_count: stargazersCount,
+      assets: Object.values(downloads).map(({ name, size, browser_download_url }) => ({
+        name, size, browser_download_url,
+      })),
+    };
   } else {
-    console.warn(`Release snapshot unavailable; trying local fallback: ${relSettled.reason?.message || relSettled.reason}`);
+    console.warn("Release snapshot unavailable; trying local fallback:", relSettled.reason?.message || "no packages");
     if (cachedSnapshot?.tag_name && cachedSnapshot?.assets?.[0]?.browser_download_url) {
       snapshot = { ...cachedSnapshot, stargazers_count: stargazersCount };
     } else if (upstreamMeta?.release) {
@@ -426,12 +413,6 @@ let stargazersCount = Number(cachedSnapshot?.stargazers_count) || 0;
   }
 }
 await writeFile(path.join(output, "release.json"), `${JSON.stringify(snapshot || {}, null, 2)}\n`);
-
-const findPlatformUrl = (plat) => {
-  const re = PLATFORM_PATTERNS[plat];
-  const hit = (snapshot?.assets || []).find((a) => re && re.test(a.name));
-  return hit?.browser_download_url || snapshot?.html_url || releasesUrl;
-};
 
 // ---- Shared bilingual chrome (1:1 prototype copy & tokens)
 const COPY = {
@@ -947,12 +928,25 @@ function renderMarkdownDoc(raw, { lang, currentRepoRel, fileToUrl }) {
 }
 
 // ---- Homepage
+const platforms = {
+  "win-x64": "Windows x64",
+  "win-arm64": "Windows ARM64",
+  "linux-x64": "Linux x64",
+  "linux-arm64": "Linux ARM64",
+  macos: "macOS",
+  android: "Android",
+};
+const downloads = selectRelease([snapshot || {}])?.downloads;
+const downloadOptions = Object.entries(platforms).map(([id, label]) => {
+  const url = downloads?.[id]?.browser_download_url;
+  const link = url ? `href="${escapeHtml(url)}"` : 'aria-disabled="true"';
+  return `<a class="dl-option" role="menuitem" data-dl-platform="${id}" ${link}><span>${label}</span><span class="dl-status-pill">{{comingSoon}}</span></a>`;
+}).join("");
 const versionTag = snapshot?.tag_name || upstreamMeta?.release || "v0.2.6-beta.1";
 const homeTemplate = (await readFile(path.join(root, "src", "home.html"), "utf8"))
   .replaceAll("/assets/icon.png", ogIconUrl)
   .replaceAll("{{VERSION}}", escapeHtml(versionTag))
-  .replaceAll("{{DOWNLOAD_WIN_X64}}", escapeHtml(findPlatformUrl("win-x64")))
-  .replaceAll("{{DOWNLOAD_WIN_ARM64}}", escapeHtml(findPlatformUrl("win-arm64")))
+  .replaceAll("{{DOWNLOAD_OPTIONS}}", downloadOptions)
   .replaceAll("{{ASSET_CONST_FLOWER}}", escapeHtml(assetUrl("constellation-flower.png")))
   .replaceAll("{{ASSET_CONST_FISH}}", escapeHtml(assetUrl("constellation-fish.png")))
   .replaceAll("{{ASSET_CONST_STAR}}", escapeHtml(assetUrl("constellation-star.png")))
@@ -1021,7 +1015,9 @@ for (const lang of ["zh-CN", "en"]) {
   const values = { ...c, fishingHref: tabs[0].docHref, coastalSrc: tabs[0].items[0].src };
   const homeData = {
     tabs,
-    downloads: { "win-x64": c.downloadX64, "win-arm64": c.downloadArm },
+    selectDownload: c.selectDownload,
+    download: c.download,
+    unsupported: c.unsupported,
     device: c.device,
     meteors: c.meteors,
     birds: c.birds,

@@ -39,13 +39,16 @@
         <div class="hero-cta-row">
           <div class="split-btn-wrap" id="dlWrap">
             <div class="split-pill">
-              <a class="split-main" id="dlMainBtn" data-dl-platform="win-x64" href="{{DOWNLOAD_WIN_X64}}">
+              <a class="split-main" id="dlMainBtn" href="https://github.com/architect9331/MaaPetit/releases">
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
                   <polyline points="7 10 12 15 17 10"/>
                   <line x1="12" y1="15" x2="12" y2="3"/>
                 </svg>
-                <span id="dlMainLabel">{{downloadX64}}</span>
+                <svg class="dl-unavailable" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/>
+                </svg>
+                <span id="dlMainLabel">{{selectDownload}}</span>
               </a>
               <span class="split-divider" aria-hidden="true"></span>
               <button type="button" class="split-caret" id="dlCaretBtn" aria-label="{{chooseBuild}}" aria-expanded="false" aria-controls="dlMenu">
@@ -55,23 +58,8 @@
               </button>
             </div>
 
-            <div class="dl-dropdown" role="menu" id="dlMenu">
-              <a class="dl-option" data-dl-platform="win-x64" href="{{DOWNLOAD_WIN_X64}}" role="menuitem">
-                <span>Windows x64</span>
-                <svg class="dl-dl-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-              </a>
-              <a class="dl-option" data-dl-platform="win-arm64" href="{{DOWNLOAD_WIN_ARM64}}" role="menuitem">
-                <span>Windows ARM64</span>
-                <svg class="dl-dl-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-              </a>
-              <div class="dl-option dl-option-disabled" aria-disabled="true">
-                <span>Linux</span>
-                <span class="dl-status-pill">{{comingSoon}}</span>
-              </div>
-              <div class="dl-option dl-option-disabled" aria-disabled="true">
-                <span>macOS</span>
-                <span class="dl-status-pill">{{comingSoon}}</span>
-              </div>
+            <div class="dl-dropdown" role="menu" id="dlMenu" inert>
+              {{DOWNLOAD_OPTIONS}}
               <div class="dl-sep"></div>
               <a class="dl-option dl-option-muted" href="https://github.com/architect9331/MaaPetit/releases" target="_blank" rel="noopener noreferrer" role="menuitem">
                 <span>{{allReleases}}</span>
