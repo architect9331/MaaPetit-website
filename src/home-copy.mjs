@@ -64,7 +64,7 @@ export const HOME_COPY = {
     pageTitle: "MaaPetit - Petit Planet Assistant",
     description: "An open-source visual assistant for Petit Planet with daily tasks, three fishing modes, 11 exploration helpers and offline tools for crops, flowers and 165 recipes.",
     iconAlt: "MaaPetit icon",
-    slogan: "Open-source helper for Petit Planet, handling tedious dailies and enjoy your starry-sea life.",
+    slogan: "Open-source helper for Petit Planet, handling dailies so you can enjoy your starry-sea life.",
     downloadX64: "Windows x64 download",
     chooseBuild: "Choose a platform or version",
     comingSoon: "Coming soon",
