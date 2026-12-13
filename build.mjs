@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { transform as esbuildTransform } from "esbuild";
 import { Marked } from "marked";
+import { HOME_COPY } from "./src/home-copy.mjs";
 
 const execFileAsync = promisify(execFile);
 const hashBuf = (buf) => createHash("sha256").update(buf).digest("hex").slice(0, 8);
@@ -435,6 +436,7 @@ const findPlatformUrl = (plat) => {
 // ---- Shared bilingual chrome (1:1 prototype copy & tokens)
 const COPY = {
   "zh-CN": {
+    homePage: HOME_COPY["zh-CN"],
     home: "首页",
     homeLabel: "MaaPetit 首页",
     navLabel: "主导航",
@@ -498,6 +500,7 @@ const COPY = {
     lbNext: "下一张",
   },
   en: {
+    homePage: HOME_COPY.en,
     home: "Home",
     homeLabel: "MaaPetit Home",
     navLabel: "Main navigation",
@@ -510,7 +513,7 @@ const COPY = {
     qqGroup: "QQ Group",
     qqChatTitle: "Community QQ",
     qqDevTitle: "Developer QQ",
-    qqDevSub: "1136899996 · Verified",
+    qqDevSub: "1136899996 · Verification required",
     themeLabel: "Toggle day and night theme",
     themeTitle: "Switch Day Meadow / Starry Night",
     menuOpen: "Open navigation menu",
@@ -622,11 +625,12 @@ const topbar = (pageType = "home", lang = "zh-CN", opts = {}) => {
   const isEnLang = lang === "en";
   const docSection = opts.docSection || "overview";
   const prefix = isEnLang ? enPrefix : zhPrefix;
-  const docsEntryHref = isMultiPage ? `${zhPrefix}/` : "/manual/";
-  const zhLangHref = isDocs ? (opts.altZhUrl || (isMultiPage ? `${zhPrefix}/` : "/manual/")) : "/";
-  const enLangHref = isDocs ? (opts.altEnUrl || (isMultiPage ? `${enPrefix}/` : "/manual/en/")) : `${enPrefix}/`;
+  const docsEntryHref = `${prefix}/`;
+  const homeHref = isEnLang ? "/en/" : "/?lang=zh";
+  const zhLangHref = isDocs ? (opts.altZhUrl || `${zhPrefix}/`) : "/?lang=zh";
+  const enLangHref = isDocs ? (opts.altEnUrl || `${enPrefix}/`) : "/en/";
   const altLangHref = isEnLang ? zhLangHref : enLangHref;
-  const langSwitchLabel = isEnLang ? "Switch to Chinese" : "切换至英文文档";
+  const langSwitchLabel = isEnLang ? "Switch to Chinese" : "切换至英文";
 
   const docsTabs = isDocs && isMultiPage
     ? `<div class="docs-top-tabs" role="navigation" aria-label="${escapeHtml(c.docsTabsLabel)}">
@@ -649,14 +653,14 @@ const topbar = (pageType = "home", lang = "zh-CN", opts = {}) => {
   return `<header class="topbar">
   <div class="topbar-left">
     <div class="brand-group">
-      <a href="/" class="brand-wordmark" aria-label="${escapeHtml(c.homeLabel)}"><img class="brand-wordmark-icon" src="${ogIconUrl}" alt="" width="26" height="26" decoding="async" /><span class="brand-wordmark-text">MaaPetit</span></a>
+      <a href="${homeHref}" class="brand-wordmark" aria-label="${escapeHtml(c.homeLabel)}"><img class="brand-wordmark-icon" src="${ogIconUrl}" alt="" width="26" height="26" decoding="async" /><span class="brand-wordmark-text">MaaPetit</span></a>
       ${isDocs ? `<a href="${prefix}/" class="docs-brand-badge">${escapeHtml(c.docs)}</a>` : ""}
     </div>
     ${docsTabs}
   </div>
   <nav class="topbar-nav" aria-label="${escapeHtml(c.navLabel)}">
     ${searchTrigger}
-    ${isDocs ? `<a href="/" class="nav-link">${NAV_ICONS.home}<span class="nav-link-label">${escapeHtml(c.home)}</span></a>` : `<a href="${docsEntryHref}" class="nav-link">${NAV_ICONS.docs}<span class="nav-link-label">${escapeHtml(c.docs)}</span></a>`}
+    ${isDocs ? `<a href="${homeHref}" class="nav-link">${NAV_ICONS.home}<span class="nav-link-label">${escapeHtml(c.home)}</span></a>` : `<a href="${docsEntryHref}" class="nav-link">${NAV_ICONS.docs}<span class="nav-link-label">${escapeHtml(c.docs)}</span></a>`}
     <div class="qq-trigger-wrap" id="qqWrap">
       <button type="button" class="nav-link" id="qqBtn" aria-expanded="false">${NAV_ICONS.qq}<span class="nav-link-label">${escapeHtml(c.qqGroup)}</span></button>
       <div class="qq-popover" role="menu">
@@ -697,7 +701,7 @@ const topbar = (pageType = "home", lang = "zh-CN", opts = {}) => {
 </header>
 <div class="mobile-drawer" id="mobileDrawer" aria-hidden="true">
   <div class="mobile-drawer-links">
-    ${isDocs ? `<a href="/" class="mobile-drawer-link"><span>${escapeHtml(c.drawerHome)}</span><span style="opacity:.5">↗</span></a>` : `<a href="${docsEntryHref}" class="mobile-drawer-link"><span>${escapeHtml(c.drawerDocs)}</span><span style="opacity:.5">↗</span></a>`}
+    ${isDocs ? `<a href="${homeHref}" class="mobile-drawer-link"><span>${escapeHtml(c.drawerHome)}</span><span style="opacity:.5">↗</span></a>` : `<a href="${docsEntryHref}" class="mobile-drawer-link"><span>${escapeHtml(c.drawerDocs)}</span><span style="opacity:.5">↗</span></a>`}
     <a href="${repo}" class="mobile-drawer-link" target="_blank" rel="noopener noreferrer"><span>${escapeHtml(c.drawerGithub)}</span><span style="opacity:.5">↗</span></a>
   </div>
   <div class="mobile-drawer-qq">
@@ -800,7 +804,11 @@ const globalOverlays = (lang = "zh-CN") => {
 </div>`;
 };
 
-const antiFlash = `(function(){var d=document.documentElement,t='';try{var s=localStorage.getItem('maapetit-theme');if(s==='day'||s==='night')t=s;else if(s==='light')t='day';else if(s==='dark')t='night'}catch(e){}if(!t){try{t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'night':'day'}catch(e){t='day'}}d.dataset.theme=t;var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',t==='night'?'#0B172B':'#FBF8F1')})()`;
+const homeLanguage = await esbuildTransform(await readFile(path.join(root, "src", "home-language.js"), "utf8"), {
+  loader: "js", minify: true, target: ["es2020"], format: "iife",
+});
+
+const antiFlash = `(function(){var dark=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches;document.documentElement.dataset.theme=dark?'night':'day';var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',dark?'#0B172B':'#FBF8F1')})()`;
 
 const assetUrl = (name) => imageUrlMap.get(`/assets/${name}`) || `/assets/${name}`;
 const heroBgDayUrl = assetUrl("hero-bg-day.jpg");
@@ -815,7 +823,7 @@ const shell = (title, description, url, body, pageType = "home", lang = "zh-CN",
 <meta property="og:title" content="${escapeHtml(title)}"><meta property="og:description" content="${escapeHtml(description)}">
 <meta property="og:image" content="${siteOrigin}${ogIconUrl}"><meta property="og:url" content="${siteOrigin}${url}">
 <link rel="canonical" href="${siteOrigin}${url}"><link rel="icon" href="${faviconUrl}" type="image/png"><link rel="apple-touch-icon" href="${ogIconUrl}">
-<script>${antiFlash}</script>
+<script>${pageType === "home" && lang === "zh-CN" ? homeLanguage.code : ""}${antiFlash}</script>
 ${pageType === "home" ? `<link rel="preload" as="image" href="${heroBgDayUrl}" media="(prefers-color-scheme: light)" fetchpriority="high"><link rel="preload" as="image" href="${heroBgNightUrl}" media="(prefers-color-scheme: dark)" fetchpriority="high">` : ""}<link rel="stylesheet" href="${stylesUrl}"><script src="${appUrl}" defer></script>
 </head>
 <body data-page="${pageType}">${globalOverlays(lang)}${topbar(pageType, lang, opts)}${body}${pageType === "docs" ? "" : footer(lang)}</body>
@@ -877,7 +885,7 @@ function renderMarkdownDoc(raw, { lang, currentRepoRel, fileToUrl }) {
           if (mapped) {
             target = `${mapped}${hashPart}`;
           } else if (resolved === "README.md" || resolved === "README.en.md") {
-            target = `/${hashPart}`;
+            target = `${resolved === "README.en.md" ? "/en/" : "/?lang=zh"}${hashPart}`;
           } else if (isMultiPage && (noSlash === "docs" || resolved === "docs/README.md")) {
             target = `${zhPrefix}/${hashPart}`;
           } else if (resolved === "docs/manual.md") {
@@ -940,7 +948,7 @@ function renderMarkdownDoc(raw, { lang, currentRepoRel, fileToUrl }) {
 
 // ---- Homepage
 const versionTag = snapshot?.tag_name || upstreamMeta?.release || "v0.2.6-beta.1";
-let homeBody = (await readFile(path.join(root, "src", "home.html"), "utf8"))
+const homeTemplate = (await readFile(path.join(root, "src", "home.html"), "utf8"))
   .replaceAll("/assets/icon.png", ogIconUrl)
   .replaceAll("{{VERSION}}", escapeHtml(versionTag))
   .replaceAll("{{DOWNLOAD_WIN_X64}}", escapeHtml(findPlatformUrl("win-x64")))
@@ -952,43 +960,85 @@ let homeBody = (await readFile(path.join(root, "src", "home.html"), "utf8"))
   .replaceAll("{{ASSET_CLOUD_AXE}}", escapeHtml(assetUrl("cloud-axe.png")))
   .replaceAll("{{ASSET_CLOUD_SHOVEL}}", escapeHtml(assetUrl("cloud-shovel.png")))
   .replaceAll("{{ASSET_HERO_BG_DAY}}", escapeHtml(heroBgDayUrl))
-  .replaceAll("{{ASSET_HERO_BG_NIGHT}}", escapeHtml(heroBgNightUrl))
-  .replaceAll("{{ASSET_FISHING_COASTAL}}", escapeHtml(assetUrl("fishing-coastal.png")))
-  .replaceAll("{{ASSET_OVERVIEW_LIGHT}}", escapeHtml(assetUrl("overview-light.png")))
-  .replaceAll("{{ASSET_OVERVIEW_DARK}}", escapeHtml(assetUrl("overview-dark.png")))
-  .replaceAll("{{ASSET_ADD_TASK}}", escapeHtml(assetUrl("add-task.png")))
-  .replaceAll("{{ASSET_CROP_WORKBENCH}}", escapeHtml(assetUrl("crop-workbench.png")))
-  .replaceAll("{{ASSET_CROP_FERTILIZER}}", escapeHtml(assetUrl("crop-fertilizer.png")))
-  .replaceAll("{{ASSET_FLOWER_WORKBENCH}}", escapeHtml(assetUrl("flower-workbench.png")))
-  .replaceAll("{{ASSET_COOKING_WORKBENCH}}", escapeHtml(assetUrl("cooking-workbench.png")))
-  .replaceAll("{{ASSET_COOKING_PANTRY}}", escapeHtml(assetUrl("cooking-pantry.png")))
-  .replaceAll("{{ASSET_RESIDENT_ASSIST}}", escapeHtml(assetUrl("resident-assist.png")));
+  .replaceAll("{{ASSET_HERO_BG_NIGHT}}", escapeHtml(heroBgNightUrl));
 
-if (!isMultiPage) {
-  const legacyHomeLinks = [
-    ['"/docs/manual/features/fishing/"', '"/manual/#自动钓鱼"'],
-    ['"/docs/manual/features/workbenches/"', '"/manual/#内置规划工作台"'],
-    ['"/docs/manual/features/resident-assist/"', '"/manual/#常驻辅助"'],
-    ['"/docs/manual/"', '"/manual/"'],
-    ['"/docs/"', '"/manual/"'],
+const sitemapUrls = [];
+for (const lang of ["zh-CN", "en"]) {
+  const c = getCopy(lang).homePage;
+  const isEn = lang === "en";
+  const url = isEn ? "/en/" : "/";
+  const prefix = isEn ? enPrefix : zhPrefix;
+  const featureUrl = (slug, zhAnchor, enAnchor) => isMultiPage
+    ? slugToUrl(prefix, `manual/features/${slug}`)
+    : `${prefix}/#${isEn ? enAnchor : zhAnchor}`;
+  const tabs = [
+    {
+      title: c.fishingTitle,
+      summary: c.fishingSummary,
+      docLabel: c.fishingGuide,
+      docHref: featureUrl("fishing", "自动钓鱼", "auto-fishing"),
+      items: [
+        { title: c.coastalTitle, desc: c.coastalDesc, src: assetUrl("fishing-coastal.png") },
+        {
+          title: c.overviewTitle,
+          desc: c.overviewDesc,
+          srcDay: assetUrl("overview-light.png"),
+          srcNight: assetUrl("overview-dark.png"),
+        },
+        { title: c.queueTitle, desc: c.queueDesc, src: assetUrl("add-task.png") },
+      ],
+    },
+    {
+      title: c.toolsTitle,
+      summary: c.toolsSummary,
+      docLabel: c.toolsGuide,
+      docHref: featureUrl("workbenches", "内置规划工作台", "built-in-planning-workbenches"),
+      items: [
+        { title: c.cropsTitle, desc: c.cropsDesc, src: assetUrl("crop-workbench.png") },
+        { title: c.compostTitle, desc: c.compostDesc, src: assetUrl("crop-fertilizer.png") },
+        { title: c.flowersTitle, desc: c.flowersDesc, src: assetUrl("flower-workbench.png") },
+        { title: c.recipesTitle, desc: c.recipesDesc, src: assetUrl("cooking-workbench.png") },
+        { title: c.pantryTitle, desc: c.pantryDesc, src: assetUrl("cooking-pantry.png") },
+      ],
+    },
+    {
+      title: c.assistTitle,
+      summary: c.assistSummary,
+      docLabel: c.assistGuide,
+      docHref: featureUrl("resident-assist", "常驻辅助", "resident-assist"),
+      items: [
+        { title: c.helpersTitle, desc: c.helpersDesc, src: assetUrl("resident-assist.png") },
+        {
+          title: c.themesTitle,
+          desc: c.themesDesc,
+          srcDay: assetUrl("overview-dark.png"),
+          srcNight: assetUrl("overview-light.png"),
+        },
+      ],
+    },
   ];
-  for (const [from, to] of legacyHomeLinks) homeBody = homeBody.replaceAll(from, to);
+
+  const values = { ...c, fishingHref: tabs[0].docHref, coastalSrc: tabs[0].items[0].src };
+  const homeData = {
+    tabs,
+    downloads: { "win-x64": c.downloadX64, "win-arm64": c.downloadArm },
+    device: c.device,
+    meteors: c.meteors,
+    birds: c.birds,
+    loadError: c.loadError,
+  };
+  const body = homeTemplate.replace(/\{\{(\w+)\}\}/g, (_, key) => {
+    if (key === "HOME_DATA") return jsonForScript(homeData);
+    if (!Object.hasOwn(values, key)) throw new Error(`Unknown homepage placeholder: ${key}`);
+    return escapeHtml(values[key]);
+  });
+  const outPath = urlToOutPath(url);
+  await mkdir(path.dirname(outPath), { recursive: true });
+  await writeFile(outPath, shell(c.pageTitle, c.description, url, body, "home", lang));
+  sitemapUrls.push(url);
 }
 
-await writeFile(
-  path.join(output, "index.html"),
-  shell(
-    "MaaPetit - 《星布谷地》小助手",
-    "《星布谷地》开源纯视觉小助手：自动日常、三场景钓鱼、11 项常驻探索，内置农作物、花朵杂交与 165 道料理离线规划工作台。",
-    "/",
-    homeBody,
-    "home",
-    "zh-CN",
-  ),
-);
-
 // ---- Build documentation (Component 06 1:1 multi-page OR legacy single-page fallback)
-const sitemapUrls = ["/"];
 let summaryLog = "";
 
 const renderCmdkModal = (c, searchUrl, pageCount) => `<div class="cmdk-overlay" id="cmdkOverlay" aria-hidden="true" data-search-index="${escapeHtml(searchUrl)}">

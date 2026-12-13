@@ -14,10 +14,13 @@ MaaPetit-website/
 ├── upstream.json         # 上游 MaaPetit 基准 commit 与兜底 release 标签元数据
 ├── package.json          # 构建与部署脚本（build / deploy）及字体、marked 依赖
 ├── src/
-│   ├── home.html         # 首页 HTML 模板（3D 三联屏、特性卡片、快速开始与发行说明插槽）
+│   ├── home.html         # 中英文首页共用的 HTML 模板
+│   ├── home-copy.mjs     # 首页静态文案和交互提示的中英文对照
+│   ├── home-language.js  # 根路径的语言选择脚本，构建时内联
 │   ├── styles.css        # 亮暗双主题、8 套强调色、首页与三栏文档站响应式样式
 │   ├── app.js            # 主题/强调色圆心切换、灯箱、代码复制、目录高亮与跨页即时搜索
 │   └── icons.svg         # 内联纯线条 SVG Symbol 图标集
+├── tests/                # 构建后的双语首页与链接检查
 ├── docs/                 # 官网仓库自身架构与构建说明（不参与站点公开页面渲染）
 │   ├── README.md
 │   └── sync-and-build.md

@@ -1,5 +1,7 @@
 const root = document.documentElement;
-const isEn = root.lang === "en";
+let isEn = root.lang === "en";
+const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const isNightTheme = () => {
   const t = root.dataset.theme;
@@ -66,42 +68,35 @@ document.querySelectorAll("[data-copy-qq]").forEach((el) => {
 /* ========= 1. DAY/NIGHT TOGGLE + LOCKED SCHEME 7 SOFT BLUR BREATH ========= */
 const colorSchemeQuery = matchMedia("(prefers-color-scheme: dark)");
 let switching = false;
+let targetTheme = root.dataset.theme;
 let ensureOppositeSprites = () => {};
 
-function applyThemeSwitch(next, savePref = true) {
-  if (switching) return;
-  if ((next === "night") === isNightTheme()) return;
+function applyThemeSwitch(next) {
+  // Keep only the latest request while a transition is in progress.
+  targetTheme = next;
+  if (switching || next === root.dataset.theme) return;
   switching = true;
   ensureOppositeSprites(next);
 
-  const persist = () => {
-    if (!savePref) return;
-    try {
-      localStorage.setItem("maapetit-theme", next);
-    } catch {}
+  const update = () => {
+    root.dataset.theme = next;
+    syncThemeMeta();
+    window.renderSkyNow?.();
+    window.syncThemeAwareShot?.();
+  };
+  const finish = () => {
+    root.classList.remove("vt-snap");
+    switching = false;
+    if (targetTheme !== next) applyThemeSwitch(targetTheme);
   };
 
   if (!reducedMotion.matches && typeof document.startViewTransition === "function") {
     root.classList.add("vt-snap");
-    const vt = document.startViewTransition(() => {
-      root.setAttribute("data-theme", next);
-      persist();
-      syncThemeMeta();
-      window.renderSkyNow?.();
-      window.syncThemeAwareShot?.();
-    });
-    const finish = () => {
-      root.classList.remove("vt-snap");
-      switching = false;
-    };
+    const vt = document.startViewTransition(update);
     vt.ready.catch(() => {});
     vt.finished.then(finish, finish);
   } else {
-    root.setAttribute("data-theme", next);
-    persist();
-    syncThemeMeta();
-    window.renderSkyNow?.();
-    window.syncThemeAwareShot?.();
+    update();
     const main = document.getElementById("main");
     if (!reducedMotion.matches && typeof main?.animate === "function") {
       const animation = main.animate(
@@ -111,10 +106,9 @@ function applyThemeSwitch(next, savePref = true) {
         ],
         { duration: 620, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
       );
-      const finish = () => { switching = false; };
       animation.finished.then(finish, finish);
     } else {
-      switching = false;
+      finish();
     }
   }
 }
@@ -123,21 +117,19 @@ const themeToggleBtn = document.getElementById("themeToggle");
 if (themeToggleBtn) {
   themeToggleBtn.addEventListener("pointerenter", () => ensureOppositeSprites(isNightTheme() ? "day" : "night"), { once: true, passive: true });
   themeToggleBtn.addEventListener("click", () => {
-    applyThemeSwitch(isNightTheme() ? "day" : "night", true);
+    applyThemeSwitch(targetTheme === "night" ? "day" : "night");
   });
 }
 
 const onSystemSchemeChange = (e) => {
-  try {
-    if (localStorage.getItem("maapetit-theme")) return;
-  } catch {}
-  applyThemeSwitch(e.matches ? "night" : "day", false);
+  applyThemeSwitch(e.matches ? "night" : "day");
 };
 if (typeof colorSchemeQuery.addEventListener === "function") {
   colorSchemeQuery.addEventListener("change", onSystemSchemeChange);
 } else if (typeof colorSchemeQuery.addListener === "function") {
   colorSchemeQuery.addListener(onSystemSchemeChange);
 }
+onSystemSchemeChange(colorSchemeQuery);
 
 /* ========= 2. TOPBAR SCROLL PROGRESS, LOGO SCHEME E, SCROLL HINT & MOBILE DRAWER ========= */
 const topbarEl = document.querySelector(".topbar");
@@ -262,6 +254,8 @@ if (mobileMenuBtn && mobileDrawer) {
 }
 
 /* ========= 3. COMPONENT 03: DOWNLOAD SPLIT BUTTON & DROPDOWN + GITHUB LIVE SYNC ========= */
+const homeDataEl = document.getElementById("home-data");
+let homeData = homeDataEl && JSON.parse(homeDataEl.textContent);
 const dlWrap = document.getElementById("dlWrap");
 const dlCaretBtn = document.getElementById("dlCaretBtn");
 const dlMainBtn = document.getElementById("dlMainBtn");
@@ -295,23 +289,18 @@ if (dlWrap && dlCaretBtn) {
     return "win-x64";
   };
 
-  const PLATFORM_LABELS = {
-    "win-x64": "Windows x64 下载",
-    "win-arm64": "Windows ARM64 下载",
-  };
-
   detectWindowsPlatform().then((plat) => {
     if (!plat) return;
     const matchOpt = dlWrap.querySelector(`.dl-option[data-dl-platform="${plat}"]`);
     if (!matchOpt || !dlMainBtn || !dlMainLabel) return;
     dlMainBtn.dataset.dlPlatform = plat;
     dlMainBtn.href = matchOpt.href;
-    dlMainLabel.textContent = PLATFORM_LABELS[plat] || dlMainLabel.textContent;
+    dlMainLabel.textContent = homeData.downloads[plat] || dlMainLabel.textContent;
     const nameSpan = matchOpt.querySelector("span");
     if (nameSpan) {
       const tag = document.createElement("span");
       tag.className = "dl-option-tag";
-      tag.textContent = "当前设备";
+      tag.textContent = homeData.device;
       nameSpan.append(tag);
     }
   });
@@ -1178,10 +1167,10 @@ document.addEventListener("click", (e) => {
     if (e.target.closest("button, a, .dl-dropdown")) return;
     if (isNightTheme()) {
       const n = spawnMeteorShower();
-      showToast(`✨ 星空彩蛋：已触发 ${n} 颗跨空流星雨`);
+      showToast(homeData.meteors.replace("{count}", n));
     } else {
       spawnBirdFlock(true);
-      showToast("🕊️ 轻风彩蛋：远空飞鸟掠过");
+      showToast(homeData.birds);
     }
   });
 })();
@@ -1219,86 +1208,6 @@ lbNext?.addEventListener("click", () => lbStepHandler?.(1));
 /* ========= 6. SCREEN 2: 3-TAB SHOWCASE STAGE + SYNCED FEATURE RAIL ========= */
 const featuresEl = document.getElementById("features");
 if (featuresEl) {
-  const ds = featuresEl.dataset;
-  const showcaseTabs = [
-    {
-      title: "多场景自动钓鱼与日常",
-      summary: "覆盖海岸巡逻、星空街市绕桥与淡水定点垂钓，搭配日常领奖与任务队列自由编排。",
-      docLabel: "查看自动钓鱼与日常文档",
-      docHref: ds.docFishing,
-      items: [
-        {
-          title: "海岸巡逻自动钓鱼",
-          desc: "离线 AI 全天候识别海域与木码头，支持全部、金边优先或仅金边策略，红线泄力防断线，零饥饿自动进食并汇总渔获。",
-          src: ds.shotFishingCoastal || "/assets/fishing-coastal.png",
-        },
-        {
-          title: "主界面与日常领奖",
-          desc: "左侧集中管理日常领奖与钓鱼预设，右侧常驻日切倒计时、三大工作台入口与全局辅助开关，随昼夜自动适配浅 / 深外观。",
-          srcDay: ds.shotOverviewLight || "/assets/overview-light.png",
-          srcNight: ds.shotOverviewDark || "/assets/overview-dark.png",
-        },
-        {
-          title: "自由编排任务队列",
-          desc: "按日常领取、游戏启停与自动钓鱼分类组合任务，支持拖拽排序、多配置页签与定时运行。",
-          src: ds.shotAddTask || "/assets/add-task.png",
-        },
-      ],
-    },
-    {
-      title: "三大离线规划工作台",
-      summary: "收纳在客户端右侧，不切网页、不卡游戏，种田、杂交与料理进度全部保存在本地。",
-      docLabel: "查看工作台使用手册",
-      docHref: ds.docWorkbenches,
-      items: [
-        {
-          title: "农作物与焕彩果王",
-          desc: "覆盖 17 种作物与 68 种焕彩果王，提供九宫格颜色诱变权重、保底计数与格连菜市收益分配。",
-          src: ds.shotCropWorkbench || "/assets/crop-workbench.png",
-        },
-        {
-          title: "肥料桶 N-P-K 配比",
-          desc: "内置堆肥桶隐藏 N-P-K 与数量分计算器，一键给出零溢出凑档配比方案。",
-          src: ds.shotCropFertilizer || "/assets/crop-fertilizer.png",
-        },
-        {
-          title: "花朵杂交排阵求解",
-          desc: "支持多代杂交树反查、5×5 / 7×7 / 9×9 自由地形障碍涂抹与严格防串色排阵求解，实时估算次日产出期望。",
-          src: ds.shotFlowerWorkbench || "/assets/flower-workbench.png",
-        },
-        {
-          title: "165 道料理全量图鉴",
-          desc: "按分类、厨具、品质、8 种增益触发概率与恢复力气多维速查全部料理食谱。",
-          src: ds.shotCookingWorkbench || "/assets/cooking-workbench.png",
-        },
-        {
-          title: "手头食材双栏反查",
-          desc: "宽屏双栏实时匹配可做料理并自动推导父类，内置钓鱼 / 赶海巡逻自给快捷场景，提示只差 1 料的食谱。",
-          src: ds.shotCookingPantry || "/assets/cooking-pantry.png",
-        },
-      ],
-    },
-    {
-      title: "11 项常驻探索辅助",
-      summary: "手动跑图时按全局快捷键 F9 或鼠标侧键一键启停，执行日常队列期间自动暂停避让。",
-      docLabel: "查看常驻辅助详解",
-      docHref: ds.docResidentAssist,
-      items: [
-        {
-          title: "11 项探索与领奖随行",
-          desc: "涵盖自动对话、拾取、提竿、吃食物、赶海、捕虫、节奏挑战、辅助做菜及足迹/万象领奖，全部独立勾选、即时保存。",
-          src: ds.shotResidentAssist || "/assets/resident-assist.png",
-        },
-        {
-          title: "纯视觉闭环与多套主题",
-          desc: "基于 MaaFramework 纯视觉本地运行，不修改游戏文件；内置中英双语、浅 / 深模式与 8 套官方强调色。",
-          srcDay: ds.shotOverviewDark || "/assets/overview-dark.png",
-          srcNight: ds.shotOverviewLight || "/assets/overview-light.png",
-        },
-      ],
-    },
-  ];
-
   let activeTabIdx = 0;
   let activeItemIdx = 0;
   let shotSwapToken = 0;
@@ -1321,7 +1230,7 @@ if (featuresEl) {
   // Start prefetching when the showcase reaches the viewport, after the opening screen.
   const preloadShowcase = () => runIdle(() => {
     const seen = new Set();
-    showcaseTabs.forEach((tab) => {
+    homeData.tabs.forEach((tab) => {
       tab.items.forEach((it) => {
         [it.src, it.srcDay, it.srcNight].forEach((u) => {
           if (!u || seen.has(u)) return;
@@ -1362,7 +1271,7 @@ if (featuresEl) {
   }
 
   function syncStageVisual(animate = true) {
-    const tab = showcaseTabs[activeTabIdx];
+    const tab = homeData.tabs[activeTabIdx];
     const item = tab.items[activeItemIdx];
     const src = getItemSrc(item);
     const countStr = `${activeItemIdx + 1} / ${tab.items.length}`;
@@ -1376,11 +1285,11 @@ if (featuresEl) {
         const on = i === activeItemIdx;
         el.classList.toggle("active", on);
         el.setAttribute("aria-selected", String(on));
-        if (on && animate && mobileRailPills.clientWidth) {
+        if (on && mobileRailPills.clientWidth) {
           const pill = el.getBoundingClientRect();
           const rail = mobileRailPills.getBoundingClientRect();
           const left = Math.min(0, pill.left - rail.left) + Math.max(0, pill.right - rail.right);
-          mobileRailPills.scrollBy({ left, behavior: left && !reducedMotion.matches ? "smooth" : "auto" });
+          mobileRailPills.scrollBy({ left, behavior: animate && left && !reducedMotion.matches ? "smooth" : "instant" });
         }
       });
     }
@@ -1389,7 +1298,7 @@ if (featuresEl) {
     finishShotSwap?.();
     const token = ++shotSwapToken;
     const showShot = () => {
-      shotImg.src = src;
+      if (shotImg.getAttribute("src") !== src) shotImg.src = src;
       shotImg.alt = item.title;
       if (shotCaption) shotCaption.textContent = item.title;
       if (shotCounter) shotCounter.textContent = countStr;
@@ -1429,7 +1338,7 @@ if (featuresEl) {
     };
     const showLoadError = () => {
       if (token === shotSwapToken && mobileRailCard) {
-        mobileRailCard.textContent = "截图加载失败，已保留上一张。";
+        mobileRailCard.textContent = homeData.loadError;
       }
     };
     const canDecode = typeof loader.decode === "function";
@@ -1442,34 +1351,37 @@ if (featuresEl) {
   }
 
   function selectTabItem(idx) {
-    const len = showcaseTabs[activeTabIdx].items.length;
+    const len = homeData.tabs[activeTabIdx].items.length;
     activeItemIdx = (idx + len) % len;
     syncStageVisual(true);
   }
 
-  function renderTab(tabIdx, animate = true) {
+  function renderTab(tabIdx, animate = true, itemIdx = 0) {
     activeTabIdx = tabIdx;
-    activeItemIdx = 0;
-    segBtns.forEach((b, i) => b.classList.toggle("active", i === tabIdx));
+    activeItemIdx = itemIdx;
+    segBtns.forEach((b, i) => {
+      b.classList.toggle("active", i === tabIdx);
+      b.setAttribute("aria-selected", String(i === tabIdx));
+    });
     updateIndicator(tabIdx);
 
-    const tab = showcaseTabs[tabIdx];
+    const tab = homeData.tabs[tabIdx];
     if (featTitle) featTitle.textContent = tab.title;
     if (featSummary) featSummary.textContent = tab.summary;
     if (featDocLink) {
       featDocLink.href = tab.docHref;
-      featDocLink.innerHTML = `${tab.docLabel} <span>↗</span>`;
+      featDocLink.innerHTML = `${escapeHtml(tab.docLabel)} <span>↗</span>`;
     }
 
     if (railList) {
       railList.innerHTML = tab.items.map((it, i) => `
-        <button type="button" class="rail-item${i === 0 ? " active" : ""}" role="tab" aria-selected="${i === 0}" data-item-idx="${i}">
+        <button type="button" class="rail-item${i === itemIdx ? " active" : ""}" role="tab" aria-selected="${i === itemIdx}" data-item-idx="${i}">
           <div class="rail-item-head">
             <span class="rail-num">0${i + 1}</span>
-            <span class="rail-item-title">${it.title}</span>
+            <span class="rail-item-title">${escapeHtml(it.title)}</span>
           </div>
           <div class="rail-item-body">
-            <div><p class="rail-item-desc">${it.desc}</p></div>
+            <div><p class="rail-item-desc">${escapeHtml(it.desc)}</p></div>
           </div>
         </button>
       `).join("");
@@ -1481,9 +1393,9 @@ if (featuresEl) {
 
     if (mobileRailPills) {
       mobileRailPills.innerHTML = tab.items.map((it, i) => `
-        <button type="button" class="mobile-rail-pill${i === 0 ? " active" : ""}" role="tab" aria-selected="${i === 0}" data-item-idx="${i}">
+        <button type="button" class="mobile-rail-pill${i === itemIdx ? " active" : ""}" role="tab" aria-selected="${i === itemIdx}" data-item-idx="${i}">
           <span class="mobile-rail-pill-num">0${i + 1}</span>
-          <span>${it.title}</span>
+          <span>${escapeHtml(it.title)}</span>
         </button>
       `).join("");
       mobileRailPills.querySelectorAll(".mobile-rail-pill").forEach((btn) => {
@@ -1494,6 +1406,111 @@ if (featuresEl) {
     syncStageVisual(animate);
   }
 
+  // Both homepages share one template. Read the other page once, leaving the
+  // live canvas, controls, screenshot and download URLs in place.
+  const languageLink = document.querySelector(".lang-switch");
+  const translations = new Map();
+  const translationFields = [
+    ["textContent", `head title, .nav-link-label, .qq-item-title, .qq-item-sub, .mobile-drawer-link span:first-child,
+      .hero-slogan, .dl-status-pill, .dl-option-muted span:first-child, .secondary-pill, .scroll-hint-label,
+      .seg-label-full, .seg-label-short, .stage-caption-hint, .stage-caption-mobile-hint,
+      .footer-desc, .footer-credits, .footer-col-title, .footer-links a, .footer-legal`],
+    ["content", 'meta[name="description"], meta[property^="og:"]'],
+    ["href", 'link[rel="canonical"], .brand-wordmark, .lang-switch, .topbar-nav a.nav-link[href^="/"], .mobile-drawer-link[href^="/"], .footer-links a[href^="/"]'],
+    ["aria-label", `#lightbox, #lbPrev, #lbNext, .brand-wordmark, .topbar-nav, .lang-switch, #themeToggle,
+      #mobileMenuBtn, #dlCaretBtn, #segControl, #prevShot, #nextShot, #railList, #mobileRailPills`],
+    ["title", ".lang-switch, #themeToggle, #shotFrame"],
+    ["alt", ".hero-app-logo, #lightboxImg"],
+    ["data-lang", ".lang-switch"],
+  ];
+
+  function readTranslation(page) {
+    const json = page.getElementById("home-data").textContent;
+    const data = JSON.parse(json);
+    const values = translationFields.map(([attr, selector]) =>
+      Array.from(page.querySelectorAll(selector), (el) => attr === "textContent" ? el.textContent : el.getAttribute(attr)));
+    return { data, values, json };
+  }
+
+  function applyTranslation(lang) {
+    const { data, values, json } = translations.get(lang);
+    const y = window.scrollY;
+    const footer = document.querySelector(".site-footer");
+    const atBottom = y + innerHeight >= root.scrollHeight - 1;
+    // Keep the block near the top of the viewport in place when longer text wraps above it.
+    const readingLine = topbarEl.offsetHeight + 56;
+    const blocks = [footer, featDocLink, mobileRailCard, mobileRailPills, railList, featSummary, featTitle, shotFrame, featuresEl];
+    const anchor = blocks.find((el) => el.offsetHeight && el.getBoundingClientRect().top <= readingLine);
+    const anchorTop = anchor?.getBoundingClientRect().top;
+
+    root.lang = lang;
+    isEn = lang === "en";
+    translationFields.forEach(([attr, selector], i) => {
+      document.querySelectorAll(selector).forEach((el, j) => {
+        if (attr === "textContent") el.textContent = values[i][j];
+        else el.setAttribute(attr, values[i][j]);
+      });
+    });
+    homeData = data;
+    homeDataEl.textContent = json;
+    dlMainLabel.textContent = data.downloads[dlMainBtn.dataset.dlPlatform];
+    const tag = dlWrap.querySelector(".dl-option-tag");
+    if (tag) tag.textContent = data.device;
+    renderTab(activeTabIdx, false, activeItemIdx);
+    segIndicator.getAnimations().forEach((animation) => animation.finish());
+
+    const top = anchor ? window.scrollY + anchor.getBoundingClientRect().top - anchorTop : y;
+    window.scrollTo({ top: atBottom ? root.scrollHeight : top, behavior: "instant" });
+  }
+
+  let loadingLanguage = false;
+  languageLink.addEventListener("click", async (event) => {
+    const target = new URL(languageLink.href);
+    target.search = location.search;
+    const preferred = navigator.languages?.[0] || navigator.language;
+    if (isEn && preferred && !/^zh(?:-|$)/i.test(preferred)) target.searchParams.set("lang", "zh");
+    else target.searchParams.delete("lang");
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      target.hash = location.hash;
+      languageLink.href = target.href;
+      return;
+    }
+    event.preventDefault();
+    if (loadingLanguage) return;
+    const lang = isEn ? "zh-CN" : "en";
+    if (!translations.has(lang)) {
+      loadingLanguage = true;
+      try {
+        const response = await fetch(target.pathname, { mode: "same-origin" });
+        if (!response.ok) throw new Error("Homepage unavailable");
+        const page = new DOMParser().parseFromString(await response.text(), "text/html");
+        const next = readTranslation(page);
+        const current = readTranslation(document);
+        if (page.documentElement.lang !== lang ||
+            next.values.some((list, i) => list.length !== current.values[i].length) ||
+            next.data.tabs.length !== homeData.tabs.length ||
+            next.data.tabs.some((tab, i) => tab.items.length !== homeData.tabs[i].items.length)) {
+          throw new Error("Homepage templates differ");
+        }
+        translations.set(root.lang, current);
+        translations.set(lang, next);
+      } catch {
+        showToast(isEn ? "Could not load Chinese. Please try again." : "英文首页加载失败，请重试。");
+        return;
+      } finally {
+        loadingLanguage = false;
+      }
+    }
+    target.hash = location.hash;
+    history.pushState(null, "", target);
+    applyTranslation(lang);
+  });
+
+  window.addEventListener("popstate", () => {
+    const lang = location.pathname.startsWith("/en/") ? "en" : "zh-CN";
+    if (root.lang !== lang && translations.has(lang)) applyTranslation(lang);
+  });
+
   window.syncThemeAwareShot = () => syncStageVisual(false);
 
   segBtns.forEach((btn, idx) => btn.addEventListener("click", () => renderTab(idx, true)));
@@ -1502,7 +1519,7 @@ if (featuresEl) {
 
   shotFrame?.addEventListener("click", () => {
     if (!lightboxEl || !lightboxImg) return;
-    const tab = showcaseTabs[activeTabIdx];
+    const tab = homeData.tabs[activeTabIdx];
     const item = tab.items[activeItemIdx];
     lbStepHandler = (delta) => selectTabItem(activeItemIdx + delta);
     lightboxImg.src = shotImg?.currentSrc || shotImg?.src || getItemSrc(item);
@@ -1784,7 +1801,6 @@ if (docsView) {
     return indexPromise;
   };
 
-  const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const highlightTerms = (text, terms) => {
     const safe = escapeHtml(text || "");
     if (!terms.length) return safe;

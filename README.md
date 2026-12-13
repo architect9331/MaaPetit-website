@@ -26,6 +26,8 @@ npm run deploy
 
 ## 构建产物与回退能力概览
 
+- **双语首页**。每次访问 `/` 都根据浏览器首选语言显示中文或英文。顶栏语言按钮只切换当前页面的语言，不保存选择。可直接访问 [中文首页](https://maapetit.com/?lang=zh) 或 [英文首页](https://maapetit.com/en/)。
+- **深浅色主题**。网站跟随浏览器配色。手动切换只对当前页面生效。刷新、打开新页面或浏览器配色变化时，网站重新跟随浏览器。
 - **双语多页文档站**：检测到源目录包含 `docs/nav.json` 时，自动渲染中文 `/docs/...` 与英文 `/en/docs/...` 全套多页文档及 `sitemap.xml`。跨页搜索通过 `⌘K` 或 `Ctrl+K` 打开，按需加载带内容哈希的索引（`/assets/search-zh.<hash>.json`、`/assets/search-en.<hash>.json`）。
 - **历史路由与旧源仓兼容**：在 `/manual/` 与 `/manual/en/` 生成带 `legacyManualAnchors` 哈希映射的即时跳转页；当 `MAAPETIT_SOURCE_DIR` 指向不含 `docs/nav.json` 的旧版源目录时，自动回退为 `docs/manual.md` 与 `docs/manual.en.md` 单页手册模式。
 - **静态资源与 Release 快照**：页面使用系统字体栈。构建时压缩实机截图和官网素材，在 `/assets/` 输出带内容哈希的文件。构建按 `GitHub API → 本地既有 dist/release.json → upstream.json` 三级回退写入发行快照，并将可用的 Windows x64 与 Windows ARM64 下载地址注入首页。缺少对应安装包时，下载入口指向发行页面。Linux 和 macOS 显示「适配中」。

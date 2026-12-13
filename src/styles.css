@@ -1017,6 +1017,7 @@ body[data-page="not-found"] .dn-switch {
   z-index: 2;
   padding: 10px 22px;
   border-radius: 999px;
+  line-height: 20px;
   font-size: 14px;
   font-weight: 600;
   color: var(--ink-secondary);
@@ -2652,6 +2653,14 @@ body[data-page="not-found"] .dn-switch {
   .docs-inline-toc { display: block; }
 }
 @media (max-width: 960px) {
+  .docs-search-trigger {
+    min-width: 0;
+    width: 34px;
+    padding: 0;
+    justify-content: center;
+  }
+  .docs-search-trigger-text,
+  .docs-search-trigger .kbd-pill { display: none; }
   .showcase-stage-grid { grid-template-columns: 1fr; gap: 28px; }
   .footer-grid { grid-template-columns: 1fr 1fr; }
   .hero-bottom-bar { grid-template-columns: 1fr; gap: 6px; text-align: center; }
@@ -2677,6 +2686,15 @@ body[data-page="not-found"] .dn-switch {
   .docs-mobile-fab { display: inline-flex; }
   .docs-portal-grid { grid-template-columns: 1fr; }
   .docs-quick-grid { grid-template-columns: 1fr; }
+}
+@media (680px < width <= 800px) {
+  body[data-page="docs"] .nav-link-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
 @media (max-width: 680px) {
   .topbar {
@@ -2775,7 +2793,7 @@ body[data-page="not-found"] .dn-switch {
   }
   .seg-wrap { margin-bottom: 14px; }
   .segmented-control { width: 100%; justify-content: space-between; padding: 4px; }
-  .seg-btn { flex: 1; padding: 9px 8px; font-size: 12.5px; text-align: center; }
+  .seg-btn { flex: 1; padding: 9px 8px; font-size: 12.5px; line-height: 17px; text-align: center; }
   .seg-label-full { display: none; }
   .seg-label-short { display: inline; }
 
@@ -2901,14 +2919,6 @@ body[data-page="not-found"] .dn-switch {
   .footer-legal { font-size: 11.5px; line-height: 1.7; }
 
   .docs-view { padding-top: 58px; }
-  .docs-search-trigger {
-    min-width: 0;
-    width: 34px;
-    padding: 0;
-    justify-content: center;
-  }
-  .docs-search-trigger-text,
-  .docs-search-trigger .kbd-pill { display: none; }
   .docs-main { padding: 24px 18px 88px; }
   .docs-pager { grid-template-columns: 1fr; gap: 6px; }
   .docs-pager-btn { margin: 0 -8px; padding: 10px 10px; }
