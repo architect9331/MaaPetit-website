@@ -1740,9 +1740,9 @@ if (docsView) {
 
   // Restore after branch visibility is resolved. Never scroll the article to reveal a nav link.
   if (currentLink) {
-    const scrollKey = `maapetit-doc-scroll-${document.documentElement.lang}`;
+    const scrollKey = () => `maapetit-doc-scroll-${root.lang}`;
     try {
-      docsSidebar.scrollTop = Number(sessionStorage.getItem(scrollKey));
+      docsSidebar.scrollTop = Number(sessionStorage.getItem(scrollKey()));
     } catch {}
     function revealCurrentLink() {
       const link = currentLink.getBoundingClientRect();
@@ -1753,12 +1753,88 @@ if (docsView) {
     }
     revealCurrentLink();
 
-    // Only sidebar destinations in this language participate in same-document navigation.
-    const links = new Map([...docsNavTree.querySelectorAll("a[href]")].map((a) => [a.pathname, a]));
+    // Both languages use the same navigation tree. Keep its nodes and event handlers.
+    const links = [...docsNavTree.querySelectorAll("a[href]")];
+    const languageLink = document.querySelector(".lang-switch");
+    const fields = [
+      ["textContent", `.docs-brand-badge, .docs-top-tab, .docs-search-trigger-text, .nav-link-label,
+        .qq-item-title, .qq-item-sub, .mobile-drawer-link span:first-child, .docs-sidebar-mobile-close span,
+        .docs-nav-group-title, .docs-nav-item, #docsFilterEmpty > div, #openCmdkFromEmpty,
+        .docs-toc-title, #docsBackTopBtn span, #cmdkCount, #lbTitle`],
+      ["innerHTML", ".cmdk-hints"],
+      ["href", '.brand-wordmark, .docs-brand-badge, .docs-top-tab, .topbar-nav a[href^="/"], .mobile-drawer-link[href^="/"], .docs-nav-item'],
+      ["aria-label", `#lightbox, #lbPrev, #lbNext, .brand-wordmark, .docs-top-tabs, .topbar-nav, #cmdkTrigger,
+        .lang-switch, #themeToggle, #mobileMenuBtn, #docsSidebarToggle, #docsSidebar, #docsSidebarCloseBtn,
+        #docsFilterClear, #docsNavTree, .docs-branch-toggle, #docsToc, #docsBackTopBtn, #docsMobileTop,
+        #docsMobileFab, .cmdk-modal`],
+      ["title", ".lang-switch, #themeToggle, #docsSidebarToggle, #docsBackTopBtn"],
+      ["placeholder", "#docsFilterInput, #cmdkInput"],
+      ["alt", "#lightboxImg"],
+      ["data-lang", ".lang-switch"],
+      ["data-search-index", "#cmdkOverlay"],
+    ];
+    const translations = new Map();
+    function readLabels(doc) {
+      return fields.map(([field, selector]) => Array.from(doc.querySelectorAll(selector), (el) =>
+        field === "textContent" || field === "innerHTML" ? el[field] : el.getAttribute(field)));
+    }
+    function setLanguage(lang) {
+      const values = translations.get(lang);
+      root.lang = lang;
+      isEn = lang === "en";
+      fields.forEach(([field, selector], i) => {
+        document.querySelectorAll(selector).forEach((el, j) => {
+          if (field === "textContent" || field === "innerHTML") el[field] = values[i][j];
+          else el.setAttribute(field, values[i][j]);
+        });
+      });
+      docsFilterInput.value = "";
+      docsFilterInput.dispatchEvent(new Event("input"));
+      cmdkResults.replaceChildren();
+    }
+
+    // Align the section at the reading line if both outlines match. Translations
+    // with a different structure can only share overall reading progress.
+    function captureReadingPosition() {
+      const selector = ".docs-prose h2, .docs-prose h3";
+      const headings = [...docsArticle.querySelectorAll(selector)];
+      const line = topbarEl.offsetHeight + 16;
+      const offset = (el) => el.getBoundingClientRect().top + scrollY - line;
+      const offsets = headings.map(offset);
+      const last = root.scrollHeight - innerHeight;
+      const y = scrollY;
+      return () => {
+        const limit = root.scrollHeight - innerHeight;
+        if (y <= 0 || last <= 0) return 0;
+        if (y >= last - 1) return limit;
+        const next = docsArticle.querySelectorAll(selector);
+        if (next.length !== headings.length || headings.some((el, i) => el.tagName !== next[i].tagName)) {
+          return limit * y / last;
+        }
+        let i = offsets.length - 1;
+        while (i >= 0 && offsets[i] > y) i--;
+        const start = i < 0 ? 0 : offsets[i];
+        const end = offsets[i + 1] ?? last;
+        const from = i < 0 ? 0 : offset(next[i]);
+        const to = next[i + 1] ? offset(next[i + 1]) : limit;
+        return from + (to - from) * (y - start) / (end - start);
+      };
+    }
+
     const metadata = ['meta[name="description"]', 'meta[property="og:title"]',
       'meta[property="og:description"]', 'meta[property="og:url"]'];
     function readPage(doc) {
+      const lang = doc.documentElement.lang;
+      if (!translations.has(lang)) {
+        const labels = readLabels(doc);
+        const current = translations.get(root.lang);
+        if (current && labels.some((list, i) => list.length !== current[i].length)) {
+          throw new Error("Document navigation differs");
+        }
+        translations.set(lang, labels);
+      }
       return {
+        lang,
         title: doc.title,
         article: doc.getElementById("docsArticle").innerHTML,
         toc: doc.getElementById("docsTocList").innerHTML,
@@ -1772,7 +1848,12 @@ if (docsView) {
     // Keep visited articles so popstate can restore the DOM before native scroll restoration.
     const pages = new Map([[currentLink.pathname, readPage(document)]]);
     let pending;
-    function showPage(link, page) {
+    function showPage(path, page) {
+      const translating = page.lang !== root.lang;
+      const sidebarTop = docsSidebar.scrollTop;
+      const tocTop = docsTocList.scrollTop;
+      if (translating) setLanguage(page.lang);
+      const link = links.find((item) => item.pathname === path);
       currentLink.classList.remove("active");
       currentLink.removeAttribute("aria-current");
       currentLink = link;
@@ -1783,17 +1864,18 @@ if (docsView) {
         docsFilterInput.value = "";
         docsFilterInput.dispatchEvent(new Event("input"));
       }
-      revealCurrentLink();
+      if (translating) docsSidebar.scrollTop = sidebarTop;
+      else revealCurrentLink();
       document.title = page.title;
       document.head.querySelector('link[rel="canonical"]').href = page.canonical;
       metadata.forEach((selector, i) => { document.head.querySelector(selector).content = page.metadata[i]; });
-      document.querySelector(".lang-switch").setAttribute("href", page.language);
+      languageLink.setAttribute("href", page.language);
       document.querySelectorAll(".docs-top-tab").forEach((tab) => {
         tab.classList.toggle("active", tab.pathname === page.section);
       });
       docsArticle.innerHTML = page.article;
       docsTocList.innerHTML = page.toc;
-      docsTocList.scrollTop = 0;
+      docsTocList.scrollTop = translating ? tocTop : 0;
       bindDocsArticle();
       closeDocsMobileSidebar();
       closeLightbox();
@@ -1808,7 +1890,8 @@ if (docsView) {
 
       // A later native navigation must also win while the browser waits for its response.
       pending?.abort();
-      if (link.origin !== location.origin || links.get(link.pathname) !== link) return;
+      const translating = link === languageLink;
+      if (link.origin !== location.origin || (!translating && !links.includes(link))) return;
       event.preventDefault();
       const controller = new AbortController();
       pending = controller;
@@ -1820,7 +1903,9 @@ if (docsView) {
           const html = await response.text();
           if (controller.signal.aborted) return;
           const doc = new DOMParser().parseFromString(html, "text/html");
-          if (doc.documentElement.lang !== root.lang ||
+          const expectedLang = translating ? (isEn ? "zh-CN" : "en") : root.lang;
+          if (doc.documentElement.lang !== expectedLang ||
+              (translating && doc.querySelector(".lang-switch")?.pathname !== currentLink.pathname) ||
               doc.querySelector('#docsNavTree [aria-current="page"]')?.getAttribute("href") !== link.getAttribute("href") ||
               doc.head.querySelector("script[defer]")?.src !== document.head.querySelector("script[defer]").src ||
               doc.head.querySelector('link[rel="stylesheet"]')?.href !== document.head.querySelector('link[rel="stylesheet"]').href) {
@@ -1829,10 +1914,11 @@ if (docsView) {
           page = readPage(doc);
           pages.set(link.pathname, page);
         }
+        const restore = translating ? captureReadingPosition() : null;
         if (location.href !== link.href) history.pushState(null, "", link.href);
-        if (link !== currentLink) showPage(link, page);
+        if (link !== currentLink) showPage(link.pathname, page);
         else closeDocsMobileSidebar();
-        window.scrollTo({ top: 0, behavior: "instant" });
+        window.scrollTo({ top: restore ? restore() : 0, behavior: "instant" });
       } catch {
         if (!controller.signal.aborted) location.assign(link.href);
       } finally {
@@ -1842,16 +1928,15 @@ if (docsView) {
 
     window.addEventListener("popstate", () => {
       pending?.abort();
-      const link = links.get(location.pathname);
-      if (link === currentLink) return;
+      if (location.pathname === currentLink.pathname) return;
       const page = pages.get(location.pathname);
-      if (link && page) showPage(link, page);
+      if (page) showPage(location.pathname, page);
       else location.reload();
     });
 
     window.addEventListener("pagehide", () => {
       pending?.abort();
-      try { sessionStorage.setItem(scrollKey, String(docsSidebar.scrollTop)); } catch {}
+      try { sessionStorage.setItem(scrollKey(), String(docsSidebar.scrollTop)); } catch {}
     });
   }
 
@@ -1913,20 +1998,17 @@ if (docsView) {
   }
 
   // Global Command Palette (⌘K / Ctrl+K) with lazy search-{zh|en}.json fetch
-  const searchIndexUrl = cmdkOverlay?.dataset.searchIndex || "";
-  let indexData = null;
-  let indexPromise = null;
+  const searchIndexes = new Map();
   let cmdkMatches = [];
   let cmdkActiveIdx = 0;
 
   const ensureSearchIndex = () => {
-    if (indexData) return Promise.resolve(indexData);
-    if (!searchIndexUrl) return Promise.resolve([]);
-    if (!indexPromise) {
-      indexPromise = fetch(searchIndexUrl)
+    const url = cmdkOverlay.dataset.searchIndex;
+    if (!searchIndexes.has(url)) {
+      const request = fetch(url)
         .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`HTTP ${res.status}`))))
         .then((rows) => {
-          indexData = Array.isArray(rows)
+          return Array.isArray(rows)
             ? rows.map((row) => {
                 const titleLow = (row.title || "").toLowerCase();
                 const secLow = (row.section || "").toLowerCase();
@@ -1945,14 +2027,14 @@ if (docsView) {
                 };
               })
             : [];
-          return indexData;
         })
         .catch(() => {
-          indexPromise = null;
+          searchIndexes.delete(url);
           return [];
         });
+      searchIndexes.set(url, request);
     }
-    return indexPromise;
+    return searchIndexes.get(url);
   };
 
   const highlightTerms = (text, terms) => {
@@ -1966,8 +2048,9 @@ if (docsView) {
   const renderCmdkResults = async () => {
     if (!cmdkInput || !cmdkResults) return;
     const raw = cmdkInput.value.trim();
+    const lang = root.lang;
     const rows = await ensureSearchIndex();
-    if (cmdkInput.value.trim() !== raw) return;
+    if (root.lang !== lang || cmdkInput.value.trim() !== raw) return;
 
     const terms = raw ? raw.toLowerCase().split(/\s+/).filter(Boolean) : [];
     const fullQuery = raw.toLowerCase();

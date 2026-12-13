@@ -41,3 +41,18 @@ for (const [lang, dir, legacy, contents, top] of [
     }
   });
 }
+
+test("双语文档逐页互链并使用相同的目录顺序和各自的搜索索引", { skip: !multiPage }, () => {
+  const root = new URL("docs/", dist);
+  for (const file of readdirSync(root, { recursive: true }).filter((name) => name.endsWith("index.html"))) {
+    const zh = readFileSync(new URL(file, root), "utf8");
+    const en = readFileSync(new URL(`en/docs/${file}`, dist), "utf8");
+    const path = "/docs/" + file.replace(/index\.html$/, "");
+    assert.ok(zh.includes(`href="/en${path}" class="lang-switch"`), path);
+    assert.ok(en.includes(`href="${path}" class="lang-switch"`), path);
+    const routes = (html) => [...html.matchAll(/class="docs-nav-item[^"]*" href="([^"]+)"/g)].map((m) => m[1]);
+    assert.deepEqual(routes(en), routes(zh).map((href) => "/en" + href), path);
+    assert.match(zh, /data-search-index="\/assets\/search-zh\./);
+    assert.match(en, /data-search-index="\/assets\/search-en\./);
+  }
+});
