@@ -30,6 +30,11 @@ for (const [lang, dir, legacy, contents, top] of [
       if (multiPage) {
         const tree = html.match(/<nav [^>]*id="docsNavTree"[^>]*>([\s\S]*?)<\/nav>/)[1];
         assert.equal(tree.match(/aria-current="page"/g)?.length, 1, file);
+        const path = new URL(file, root).pathname.slice(dist.pathname.length).replace(/index\.html$/, "");
+        assert.ok(tree.includes(`href="/${path}" aria-current="page"`), file);
+        assert.match(html, /<article [^>]*id="docsArticle"[^>]*tabindex="-1"/);
+        assert.match(html, /<div [^>]*id="docsTocList"/);
+        assert.match(html, /<link rel="canonical" href="https:\/\/maapetit\.com\//);
       }
     }
   });

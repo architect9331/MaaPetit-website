@@ -1565,12 +1565,10 @@ if (docsView) {
   const docsFilterClear = document.getElementById("docsFilterClear");
   const docsFilterSlash = document.getElementById("docsFilterSlash");
   const docsNavTree = document.getElementById("docsNavTree");
-  const currentLink = docsNavTree.querySelector('[aria-current="page"]');
+  let currentLink = docsNavTree.querySelector('[aria-current="page"]');
   const docsFilterEmpty = document.getElementById("docsFilterEmpty");
   const docsArticle = document.getElementById("docsArticle");
   const docsTocList = document.getElementById("docsTocList");
-  const docsInlineToc = document.getElementById("docsInlineToc");
-  const docsInlineTocBtn = document.getElementById("docsInlineTocBtn");
   const docsBackTopBtn = document.getElementById("docsBackTopBtn");
 
   const cmdkOverlay = document.getElementById("cmdkOverlay");
@@ -1614,12 +1612,6 @@ if (docsView) {
   };
   docsBackTopBtn.addEventListener("click", backToTop);
   docsMobileTop.addEventListener("click", backToTop);
-  docsInlineTocBtn?.addEventListener("click", () => {
-    docsInlineToc?.classList.toggle("open");
-  });
-  docsInlineToc?.querySelectorAll("a").forEach((a) => {
-    a.addEventListener("click", () => docsInlineToc.classList.remove("open"));
-  });
 
   // Theme-aware docs images
   const syncDocsThemeImages = () => {
@@ -1633,69 +1625,83 @@ if (docsView) {
     prevSync?.();
     syncDocsThemeImages();
   };
-  syncDocsThemeImages();
-
-  // Frameless docs screenshots open shared lightbox
-  docsArticle?.querySelectorAll(".docs-figure img").forEach((img) => {
-    img.addEventListener("click", () => {
-      window.openSingleLightbox?.(img.currentSrc || img.src, img.alt || (isEn ? "Screenshot" : "实机截图"));
+  let tocObserver;
+  function bindDocsArticle() {
+    tocObserver?.disconnect();
+    const docsInlineToc = document.getElementById("docsInlineToc");
+    const docsInlineTocBtn = document.getElementById("docsInlineTocBtn");
+    docsInlineTocBtn?.addEventListener("click", () => {
+      docsInlineToc?.classList.toggle("open");
     });
-  });
-
-  // Copy section anchor links
-  docsArticle?.querySelectorAll("[data-copy-anchor]").forEach((btn) => {
-    btn.addEventListener("click", async (e) => {
-      e.preventDefault();
-      const hash = btn.dataset.copyAnchor || "";
-      if (hash) history.replaceState(null, "", hash);
-      const ok = await copyText(`${location.origin}${location.pathname}${hash}`);
-      showToast(ok ? (isEn ? "Section link copied" : "已复制章节链接") : (isEn ? "Copy failed" : "复制失败"));
+    docsInlineToc?.querySelectorAll("a").forEach((a) => {
+      a.addEventListener("click", () => docsInlineToc.classList.remove("open"));
     });
-  });
 
-  // Copy code blocks
-  docsArticle?.querySelectorAll("[data-copy-code]").forEach((btn) => {
-    const orig = btn.textContent || (isEn ? "Copy" : "复制");
-    let timer = 0;
-    btn.addEventListener("click", async () => {
-      const code = btn.closest(".docs-code-wrap")?.querySelector("pre code")?.textContent || "";
-      const ok = await copyText(code.replace(/\r?\n$/, ""));
-      clearTimeout(timer);
-      if (ok) {
-        btn.textContent = isEn ? "Copied ✓" : "已复制 ✓";
-        showToast(isEn ? "Code copied" : "已复制代码");
-      } else {
-        showToast(isEn ? "Copy failed" : "复制失败");
-      }
-      timer = window.setTimeout(() => { btn.textContent = orig; }, 1600);
+    syncDocsThemeImages();
+
+    // Frameless docs screenshots open shared lightbox
+    docsArticle?.querySelectorAll(".docs-figure img").forEach((img) => {
+      img.addEventListener("click", () => {
+        window.openSingleLightbox?.(img.currentSrc || img.src, img.alt || (isEn ? "Screenshot" : "实机截图"));
+      });
     });
-  });
 
-  // Right Sticky TOC Scroll Spy
-  if (docsTocList && "IntersectionObserver" in window) {
-    const tocLinks = [...docsTocList.querySelectorAll(".docs-toc-link")];
-    const headings = tocLinks
-      .map((l) => {
-        const id = decodeURIComponent((l.getAttribute("href") || "").replace(/^#/, ""));
-        return id ? document.getElementById(id) : null;
-      })
-      .filter(Boolean);
+    // Copy section anchor links
+    docsArticle?.querySelectorAll("[data-copy-anchor]").forEach((btn) => {
+      btn.addEventListener("click", async (e) => {
+        e.preventDefault();
+        const hash = btn.dataset.copyAnchor || "";
+        if (hash) history.replaceState(null, "", hash);
+        const ok = await copyText(`${location.origin}${location.pathname}${hash}`);
+        showToast(ok ? (isEn ? "Section link copied" : "已复制章节链接") : (isEn ? "Copy failed" : "复制失败"));
+      });
+    });
 
-    if (headings.length) {
-      const setActive = (id) => {
-        tocLinks.forEach((l) => {
-          const targetId = decodeURIComponent((l.getAttribute("href") || "").replace(/^#/, ""));
-          l.classList.toggle("active", targetId === id);
-        });
-      };
-      const obs = new IntersectionObserver((entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) setActive(entry.target.id);
+    // Copy code blocks
+    docsArticle?.querySelectorAll("[data-copy-code]").forEach((btn) => {
+      const orig = btn.textContent || (isEn ? "Copy" : "复制");
+      let timer = 0;
+      btn.addEventListener("click", async () => {
+        const code = btn.closest(".docs-code-wrap")?.querySelector("pre code")?.textContent || "";
+        const ok = await copyText(code.replace(/\r?\n$/, ""));
+        clearTimeout(timer);
+        if (ok) {
+          btn.textContent = isEn ? "Copied ✓" : "已复制 ✓";
+          showToast(isEn ? "Code copied" : "已复制代码");
+        } else {
+          showToast(isEn ? "Copy failed" : "复制失败");
         }
-      }, { rootMargin: "-84px 0px -68% 0px", threshold: 0 });
-      headings.forEach((h) => obs.observe(h));
+        timer = window.setTimeout(() => { btn.textContent = orig; }, 1600);
+      });
+    });
+
+    // Right Sticky TOC Scroll Spy
+    if (docsTocList && "IntersectionObserver" in window) {
+      const tocLinks = [...docsTocList.querySelectorAll(".docs-toc-link")];
+      const headings = tocLinks
+        .map((l) => {
+          const id = decodeURIComponent((l.getAttribute("href") || "").replace(/^#/, ""));
+          return id ? document.getElementById(id) : null;
+        })
+        .filter(Boolean);
+
+      if (headings.length) {
+        const setActive = (id) => {
+          tocLinks.forEach((l) => {
+            const targetId = decodeURIComponent((l.getAttribute("href") || "").replace(/^#/, ""));
+            l.classList.toggle("active", targetId === id);
+          });
+        };
+        tocObserver = new IntersectionObserver((entries) => {
+          for (const entry of entries) {
+            if (entry.isIntersecting) setActive(entry.target.id);
+          }
+        }, { rootMargin: "-84px 0px -68% 0px", threshold: 0 });
+        headings.forEach((h) => tocObserver.observe(h));
+      }
     }
   }
+  bindDocsArticle();
 
   // Sidebar branch collapse persistence
   if (docsNavTree) {
@@ -1735,13 +1741,113 @@ if (docsView) {
     try {
       docsSidebar.scrollTop = Number(sessionStorage.getItem(scrollKey));
     } catch {}
-    const link = currentLink.getBoundingClientRect();
-    const sidebar = docsSidebar.getBoundingClientRect();
-    const top = mobileDocs.matches ? docsSidebarCloseBtn.parentElement.getBoundingClientRect().bottom : sidebar.top;
-    if (link.top < top) docsSidebar.scrollTop -= top - link.top + 12;
-    else if (link.bottom > sidebar.bottom) docsSidebar.scrollTop += link.bottom - sidebar.bottom + 12;
+    function revealCurrentLink() {
+      const link = currentLink.getBoundingClientRect();
+      const sidebar = docsSidebar.getBoundingClientRect();
+      const top = mobileDocs.matches ? docsSidebarCloseBtn.parentElement.getBoundingClientRect().bottom : sidebar.top;
+      if (link.top < top) docsSidebar.scrollTop -= top - link.top + 12;
+      else if (link.bottom > sidebar.bottom) docsSidebar.scrollTop += link.bottom - sidebar.bottom + 12;
+    }
+    revealCurrentLink();
+
+    // Only sidebar destinations in this language participate in same-document navigation.
+    const links = new Map([...docsNavTree.querySelectorAll("a[href]")].map((a) => [a.pathname, a]));
+    const metadata = ['meta[name="description"]', 'meta[property="og:title"]',
+      'meta[property="og:description"]', 'meta[property="og:url"]'];
+    function readPage(doc) {
+      return {
+        title: doc.title,
+        article: doc.getElementById("docsArticle").innerHTML,
+        toc: doc.getElementById("docsTocList").innerHTML,
+        section: doc.querySelector(".docs-top-tab.active")?.pathname,
+        language: doc.querySelector(".lang-switch").getAttribute("href"),
+        canonical: doc.head.querySelector('link[rel="canonical"]').href,
+        metadata: metadata.map((selector) => doc.head.querySelector(selector).content),
+      };
+    }
+
+    // Keep visited articles so popstate can restore the DOM before native scroll restoration.
+    const pages = new Map([[currentLink.pathname, readPage(document)]]);
+    let pending;
+    function showPage(link, page) {
+      currentLink.classList.remove("active");
+      currentLink.removeAttribute("aria-current");
+      currentLink = link;
+      link.classList.add("active");
+      link.setAttribute("aria-current", "page");
+      link.closest(".docs-branch")?.classList.add("open");
+      if (link.closest("[hidden]")) {
+        docsFilterInput.value = "";
+        docsFilterInput.dispatchEvent(new Event("input"));
+      }
+      revealCurrentLink();
+      document.title = page.title;
+      document.head.querySelector('link[rel="canonical"]').href = page.canonical;
+      metadata.forEach((selector, i) => { document.head.querySelector(selector).content = page.metadata[i]; });
+      document.querySelector(".lang-switch").setAttribute("href", page.language);
+      document.querySelectorAll(".docs-top-tab").forEach((tab) => {
+        tab.classList.toggle("active", tab.pathname === page.section);
+      });
+      docsArticle.innerHTML = page.article;
+      docsTocList.innerHTML = page.toc;
+      docsTocList.parentElement.scrollTop = 0;
+      bindDocsArticle();
+      closeDocsMobileSidebar();
+      closeLightbox();
+      closeCmdk();
+      docsArticle.focus({ preventScroll: true });
+    }
+
+    document.addEventListener("click", async (event) => {
+      const link = event.target.closest("a[href]");
+      if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey ||
+          event.shiftKey || event.altKey || (link.target && link.target !== "_self") || link.hasAttribute("download")) return;
+
+      // A later native navigation must also win while the browser waits for its response.
+      pending?.abort();
+      if (link.origin !== location.origin || links.get(link.pathname) !== link) return;
+      event.preventDefault();
+      const controller = new AbortController();
+      pending = controller;
+      try {
+        let page = pages.get(link.pathname);
+        if (!page) {
+          const response = await fetch(link.href, { mode: "same-origin", signal: controller.signal });
+          if (!response.ok || response.redirected) throw new Error("Document unavailable");
+          const html = await response.text();
+          if (controller.signal.aborted) return;
+          const doc = new DOMParser().parseFromString(html, "text/html");
+          if (doc.documentElement.lang !== root.lang ||
+              doc.querySelector('#docsNavTree [aria-current="page"]')?.getAttribute("href") !== link.getAttribute("href") ||
+              doc.head.querySelector("script[defer]")?.src !== document.head.querySelector("script[defer]").src ||
+              doc.head.querySelector('link[rel="stylesheet"]')?.href !== document.head.querySelector('link[rel="stylesheet"]').href) {
+            throw new Error("Document templates differ");
+          }
+          page = readPage(doc);
+          pages.set(link.pathname, page);
+        }
+        if (location.href !== link.href) history.pushState(null, "", link.href);
+        if (link !== currentLink) showPage(link, page);
+        else closeDocsMobileSidebar();
+        window.scrollTo({ top: 0, behavior: "instant" });
+      } catch {
+        if (!controller.signal.aborted) location.assign(link.href);
+      } finally {
+        if (pending === controller) pending = null;
+      }
+    });
+
+    window.addEventListener("popstate", () => {
+      pending?.abort();
+      const link = links.get(location.pathname);
+      if (link === currentLink) return;
+      const page = pages.get(location.pathname);
+      if (link && page) showPage(link, page);
+      else location.reload();
+    });
 
     window.addEventListener("pagehide", () => {
+      pending?.abort();
       try { sessionStorage.setItem(scrollKey, String(docsSidebar.scrollTop)); } catch {}
     });
   }
